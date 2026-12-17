@@ -69,11 +69,15 @@ struct RemoteView: View {
             .padding(2)
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
 
-            Button { run(.muteAll) } label: {
-                Text(state.listening ? "Mute" : "Muted").font(.system(size: 14, weight: .medium))
+            // Mute silences everything; Unmute brings back the most recent game (the first one shown)
+            let latest = state.shown.first?.game?.espnId
+            Button { run(state.listening ? .muteAll : .listen(latest ?? "")) } label: {
+                Text(state.listening || latest == nil ? "Mute" : "Unmute").font(.system(size: 14, weight: .medium))
                     .foregroundStyle(Theme.text).padding(.horizontal, 16).frame(height: 38)
                     .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
             }
+            .disabled(!state.listening && latest == nil)
+            .opacity(!state.listening && latest == nil ? 0.4 : 1)
         }
     }
 
