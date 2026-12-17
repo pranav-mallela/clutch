@@ -71,13 +71,18 @@ struct RemoteView: View {
             .padding(2)
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
 
-            // Mute silences everything; Unmute brings back the most recent game (the first one shown)
+            // Mute silences everything; Unmute has Clutch bring back the game you heard last
             let latest = state.shown.first?.game?.espnId
-            Button { run(state.listening ? .muteAll : .listen(latest ?? "")) } label: {
-                Text(state.listening || latest == nil ? "Mute" : "Unmute").font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(Theme.text).padding(.horizontal, 16).frame(height: 38)
+            Button { run(state.listening ? .muteAll : .unmute) } label: {
+                // Clutch's sound icons: what you hear now; tap to switch
+                let unmute = !state.listening && latest != nil
+                SoundIcon(muted: unmute)
+                    .stroke(Theme.text, style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
+                    .frame(width: 24, height: 24)
+                    .padding(.horizontal, 16).frame(height: 38)
                     .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
             }
+            .accessibilityLabel(!state.listening && latest != nil ? "Unmute" : "Mute")
             .disabled(!state.listening && latest == nil)
             .opacity(!state.listening && latest == nil ? 0.4 : 1)
         }
@@ -167,6 +172,33 @@ struct ViewIcon: Shape {
         case .one: break
         case .spot: line(p(15, 5), p(15, 19)); line(p(15, 12), p(21, 12))
         case .equal: line(p(12, 5), p(12, 19)); line(p(3, 12), p(21, 12))
+        }
+        return path
+    }
+}
+
+/// Clutch's sound icons (ICON.sound / muted in index.html), on the same 24 × 24 grid
+struct SoundIcon: Shape {
+    let muted: Bool
+
+    func path(in r: CGRect) -> Path {
+        let k = min(r.width, r.height) / 24
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + x * k, y: r.minY + y * k) }
+        var path = Path()
+        path.addLines([p(11, 5), p(6, 9), p(3, 9), p(3, 15), p(6, 15), p(11, 19)])
+        path.closeSubpath()
+        if muted {
+            path.move(to: p(16, 9.5)); path.addLine(to: p(21, 14.5))
+            path.move(to: p(21, 9.5)); path.addLine(to: p(16, 14.5))
+        } else {
+            // The two sound waves: arcs through (15.5, 8.5)-(15.5, 15.5), r 5, and (18.5, 5.5)-(18.5, 18.5), r 9
+            for (x, half, radius) in [(15.5, 3.5, 5.0), (18.5, 6.5, 9.0)] as [(CGFloat, CGFloat, CGFloat)] {
+                let cx = x - (radius * radius - half * half).squareRoot()
+                let a = asin(half / radius)
+                path.move(to: p(x, 12 - half))   // start a new stroke, so no line joins it to the speaker
+                path.addArc(center: p(cx, 12), radius: radius * k, startAngle: .radians(-Double(a)),
+                            endAngle: .radians(Double(a)), clockwise: false)
+            }
         }
         return path
     }

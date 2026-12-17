@@ -17,7 +17,7 @@ const QRCode = require('qrcode');
 
 const PORT = +process.env.MV_REMOTE_PORT || 8787;
 const PAGE_DIR = path.join(__dirname, 'remote');
-const ACTIONS = new Set(['open', 'listen', 'close', 'view', 'layout', 'muteAll']);
+const ACTIONS = new Set(['open', 'listen', 'close', 'view', 'layout', 'muteAll', 'unmute']);
 const LAYOUTS = new Set(['1', '2s', '2g', '3s', '3g', '4s', '4g']);
 
 let host = null;            // the grid page's webContents

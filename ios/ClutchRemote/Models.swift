@@ -95,7 +95,7 @@ struct GridSpec: Decodable, Equatable {
 
 /// A command for Clutch, the same set its own controls have
 enum Command: Encodable {
-    case open(String), listen(String), close(String), view(String), layout(String), muteAll
+    case open(String), listen(String), close(String), view(String), layout(String), muteAll, unmute
 
     private enum K: String, CodingKey { case action, espnId, view, layout }
     func encode(to encoder: Encoder) throws {
@@ -107,6 +107,7 @@ enum Command: Encodable {
         case .view(let v): try c.encode("view", forKey: .action); try c.encode(v, forKey: .view)
         case .layout(let l): try c.encode("layout", forKey: .action); try c.encode(l, forKey: .layout)
         case .muteAll: try c.encode("muteAll", forKey: .action)
+        case .unmute: try c.encode("unmute", forKey: .action)
         }
     }
 }

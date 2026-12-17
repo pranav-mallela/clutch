@@ -132,7 +132,7 @@ On the app:
   Tap a game to hear it; with one big window it also becomes the big one. Press and hold to close it.
 - The three view buttons, the same as Clutch's control bar: one game, one big window plus small
   ones, or equal tiles.
-- **Mute** silences everything. It then reads **Unmute**, which brings back the most recent game.
+- The **sound button** mutes everything; tap it again to bring back the game you were hearing.
 - Tap any game in the list to watch it on your Mac with its sound.
 - **Unpair this iPhone** at the bottom signs it out.
 
@@ -150,7 +150,7 @@ On the web remote:
   becomes the big one); press and hold to close it.
 - The three view buttons, the same as Clutch's control bar: one game, one big window plus small
   ones, or equal tiles.
-- **Mute** silences everything. It then reads **Unmute**, which brings back the most recent game.
+- The **sound button** mutes everything; tap it again to bring back the game you were hearing.
 - Tap any game in the list to watch it on your Mac with its sound.
 
 ### Codes and safety

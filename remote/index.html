@@ -71,6 +71,9 @@
   .seg svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round;
     stroke-linejoin: round; vertical-align: middle; }
   .pill:disabled { opacity: .4; }
+  #muteBtn { display: flex; align-items: center; justify-content: center; }
+  #muteBtn svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round;
+    stroke-linejoin: round; }
   .pill { height: 38px; padding: 0 16px; border-radius: 10px; background: var(--card); font-size: 14px; font-weight: 500; }
   .tip { color: var(--faint); font-size: 12px; margin: 8px 4px 0; }
 
@@ -125,7 +128,7 @@
       <button data-v="speaker" aria-label="One big window, the rest small"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14M15 12h6"/></svg></button>
       <button data-v="gallery" aria-label="Equal tiles"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14M3 12h18"/></svg></button>
     </div>
-    <button class="pill" id="muteBtn">Mute</button>
+    <button class="pill" id="muteBtn" aria-label="Mute"></button>
   </div>
   <div class="tip" id="tip"></div>
   <div id="games"></div>
@@ -216,6 +219,9 @@ function start() {
 // --- Drawing ---------------------------------------------------------------
 const SOUND = '<svg class="snd" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg>';
 
+const SOUND_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+const MUTED_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
+
 function render() {
   if (!state) return;
   renderScreen();
@@ -254,9 +260,12 @@ function renderScreen() {
     b.disabled = b.dataset.v === 'one' ? !shown.length : !multi;
     b.setAttribute('aria-pressed', b.dataset.v === current);
   });
-  // Mute silences everything; Unmute brings back the most recent game (the first one shown)
+  // Mute silences everything; Unmute brings back the game you heard last
   const listening = cells.some(c => c.audio), latest = shown.find(c => c.game);
-  $('muteBtn').textContent = listening || !latest ? 'Mute' : 'Unmute';
+  // Clutch's sound icons (index.html ICON.sound / muted): what you hear now; tap to switch
+  const unmute = !listening && !!latest;
+  $('muteBtn').innerHTML = unmute ? MUTED_ICON : SOUND_ICON;
+  $('muteBtn').setAttribute('aria-label', unmute ? 'Unmute' : 'Mute');
   $('muteBtn').disabled = !listening && !latest;
   const bigView = state.view === 'speaker' && !single;
   $('tip').textContent = !shown.length ? ''
@@ -322,9 +331,7 @@ $('viewSeg').addEventListener('click', e => {
 });
 $('muteBtn').onclick = () => {
   const cells = (state && state.cells) || [];
-  const latest = cells.find(c => c.loaded && c.game);
-  if (cells.some(c => c.audio) || !latest) cmd({ action: 'muteAll' });
-  else cmd({ action: 'listen', espnId: latest.game.espnId });
+  cmd({ action: cells.some(c => c.audio) ? 'muteAll' : 'unmute' });   // Unmute: Clutch brings back the game you heard last
 };
 $('unpair').onclick = () => { localStorage.removeItem(KEY); token = ''; showPair(); };
 
