@@ -75,6 +75,8 @@ async function todaysGames({ all = false } = {}) {
       homeAbbr: home.abbreviation, awayAbbr: away.abbreviation,
       homeLogo: home.logo || '', awayLogo: away.logo || '',
       homeRecord: record(H), awayRecord: record(A),
+      homeName: home.shortDisplayName || home.name, awayName: away.shortDisplayName || away.name,
+      homeColor: home.color ? '#' + home.color : '', awayColor: away.color ? '#' + away.color : '',
     };
   })
     .filter(g => all || cfg.includeFinished || g.state !== 'post')

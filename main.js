@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, webContents } = require('electron');
+const { app, BrowserWindow, ipcMain, webContents, screen } = require('electron');
 const path = require('path');
 const { fill, control } = require('./fill');
 const adblock = require('./adblock');
@@ -7,7 +7,7 @@ const { todaysGames, getSettings, writeConfig } = require('./games');
 // The app is called Clutch. Keep using the data folder from when it was "multiview",
 // so saved layout, site sign-ins and ad-blocker lists carry over.
 app.setName('Clutch');
-app.setPath('userData', path.join(app.getPath('appData'), 'multiview'));
+app.setPath('userData', process.env.MV_USERDATA || path.join(app.getPath('appData'), 'multiview'));
 
 // Let videos autoplay without a click
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -20,6 +20,8 @@ function createWindow() {
     icon: path.join(__dirname, 'build', 'icon.png'),
     backgroundColor: '#000000',
     autoHideMenuBar: true,
+    titleBarStyle: 'hiddenInset',      // no title bar: the game fills the window
+    trafficLightPosition: { x: 18, y: 18 },
     webPreferences: {
       webviewTag: true,
       contextIsolation: false,
@@ -28,7 +30,45 @@ function createWindow() {
     }
   });
   win.loadFile('index.html');
+  if (process.platform === 'darwin') win.setWindowButtonVisibility(false);   // shown with the controls
 }
+
+// Cells are separate pages, so the grid page never sees the pointer or keys while
+// they are over a game. Pass on what it needs: pointer activity (to show the
+// controls), clicks (to close panels) and the app's own shortcuts.
+const SHORTCUT = i => (i.meta || i.control) && ['k', ','].includes(i.key.toLowerCase());
+app.on('web-contents-created', (e, wc) => {
+  if (wc.getType() !== 'webview') return;
+  let last = 0;
+  wc.on('input-event', (ev, input) => {
+    const host = wc.hostWebContents;
+    if (!host || host.isDestroyed()) return;
+    const t = input.type;
+    if (t === 'mouseDown') host.send('mv-activity', { id: wc.id, kind: 'down' });
+    else if (t === 'mouseMove' || t === 'mouseWheel') {
+      const now = Date.now();
+      if (now - last < 120) return;   // a few updates a second is plenty
+      last = now;
+      // Mouse events here carry no position, so read the cursor and make it window-relative
+      const win = BrowserWindow.fromWebContents(host), p = screen.getCursorScreenPoint();
+      const b = win ? win.getContentBounds() : { x: 0, y: 0 };
+      host.send('mv-activity', { id: wc.id, kind: 'move', x: p.x - b.x, y: p.y - b.y });
+    }
+  });
+  wc.on('before-input-event', (ev, input) => {
+    if (input.type !== 'keyDown') return;
+    if (SHORTCUT(input) || input.key === 'Escape') {
+      const host = wc.hostWebContents;
+      if (host && !host.isDestroyed()) host.send('mv-key', { key: input.key, meta: input.meta || input.control });
+      if (SHORTCUT(input)) ev.preventDefault();
+    }
+  });
+});
+// Window buttons (macOS) appear only with the controls, like QuickTime
+ipcMain.on('mv-chrome', (e, visible) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  if (win && process.platform === 'darwin') win.setWindowButtonVisibility(!!visible);
+});
 
 // Fill requests from the grid page. Only act on cells (webviews) of our own window.
 ipcMain.handle('mv-fill', (e, id, on) => {

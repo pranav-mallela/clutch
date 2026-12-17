@@ -1,6 +1,11 @@
 // Gives the grid page one narrow call into the main process: Fill a cell
 const { ipcRenderer } = require('electron');
 window.mvControl = (webContentsId, action, value) => ipcRenderer.invoke('mv-control', webContentsId, action, value);
+window.mvEvents = {
+  onActivity: fn => ipcRenderer.on('mv-activity', (e, a) => fn(a)),
+  onKey: fn => ipcRenderer.on('mv-key', (e, k) => fn(k)),
+  chrome: visible => ipcRenderer.send('mv-chrome', visible),
+};
 window.mvGames = opts => ipcRenderer.invoke('mv-games', opts);
 window.mvFill = (webContentsId, on) => ipcRenderer.invoke('mv-fill', webContentsId, on);
 window.mvAdblock = {

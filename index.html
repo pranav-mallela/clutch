@@ -4,178 +4,373 @@
 <meta charset="utf-8">
 <title>Clutch</title>
 <style>
+  :root { --accent: #ff9f0a; --text: #f5f5f7; --dim: #aeaeb2; --faint: #8e8e93; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: #000; color: #ddd;
-    font: 12px -apple-system, Segoe UI, sans-serif; overflow: hidden; }
-  #toolbar { height: 32px; display: flex; align-items: center; gap: 10px;
-    padding: 0 8px; background: #1b1b1b; border-bottom: 1px solid #333; }
-  #toolbar.hidden { display: none; }
-  #toolbar input[type=number] { width: 44px; }
-  button, input, select { font: inherit; }
-  select { background: #2c2c2c; color: #ddd; border: 1px solid #444; border-radius: 4px; }
-  button { background: #2c2c2c; color: #ddd; border: 1px solid #444;
-    border-radius: 4px; padding: 2px 8px; cursor: pointer; }
-  button:hover { background: #3a3a3a; }
-  button.on { background: #1f6f3f; border-color: #2fa05e; }
-  #main { display: flex; height: calc(100% - 33px); }
-  #main.full { height: 100%; }
-  #grid { display: grid; gap: 2px; flex: 1; min-width: 0; height: 100%; background: #000; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--text);
+    font: 14px -apple-system, "SF Pro Text", Inter, system-ui, sans-serif; overflow: hidden;
+    -webkit-font-smoothing: antialiased; user-select: none; }
+  button, input { font: inherit; color: inherit; }
+  svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8;
+    stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  [hidden] { display: none !important; }
+  .glass { background: rgba(28,28,30,.66); backdrop-filter: blur(30px) saturate(1.6);
+    border: 1px solid rgba(255,255,255,.09); box-shadow: 0 12px 40px rgba(0,0,0,.45); }
+  .fade { transition: opacity .25s ease, transform .25s ease; }
+  .kc { font-size: 11px; color: var(--dim); border: 1px solid rgba(255,255,255,.18); border-radius: 5px;
+    padding: 1px 6px; white-space: nowrap; }
 
-  /* Sidebar: today's games with live scores */
-  #sidebar { flex: 0 0 236px; display: flex; flex-direction: column; min-height: 0;
-    background: #111; border-right: 1px solid #2a2a2a; }
-  #sidebar.collapsed { flex-basis: 22px; }
-  #sidebar.collapsed .sb-body, #sidebar.collapsed .sb-title { display: none; }
-  .sb-head { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 8px;
-    border-bottom: 1px solid #2a2a2a; }
-  #sidebar.collapsed .sb-head { flex-direction: column; padding: 6px 0; border: 0; }
-  .sb-title { flex: 1; font-weight: 600; color: #eee; }
-  .sb-title small { font-weight: 400; color: #888; margin-left: 4px; }
-  #sbToggle { padding: 0 5px; line-height: 16px; }
-  .sb-tab { display: none; writing-mode: vertical-rl; color: #888; cursor: pointer;
-    letter-spacing: 1px; margin-top: 8px; }
-  #sidebar.collapsed .sb-tab { display: block; }
-  .sb-body { flex: 1; overflow-y: auto; padding: 4px 6px 10px; }
-  .sb-sec { color: #888; font-size: 10px; text-transform: uppercase; letter-spacing: 1px;
-    margin: 10px 2px 4px; }
-  .g { background: #1a1a1a; border: 1px solid #262626; border-left: 3px solid transparent;
-    border-radius: 5px; padding: 5px 7px; margin-bottom: 5px; cursor: pointer; }
-  .g:hover { background: #222; border-color: #333; }
-  .g.ingrid { border-left-color: #2fa05e; }
-  .g.audio .st::after { content: '  🔊'; }
-  .cell.next .bar .label { color: #d9a441; }
-  .cell.next .bar .label::after { content: ' · next out'; color: #d9a441; }
-  .g .t { display: flex; align-items: center; gap: 6px; height: 20px; }
-  .g img { width: 18px; height: 18px; object-fit: contain; }
-  .g .ab { font-weight: 600; width: 34px; color: #ddd; }
-  .g .rec { color: #777; font-size: 10px; flex: 1; }
-  .g .sc { font-weight: 700; font-size: 14px; min-width: 26px; text-align: right;
-    font-variant-numeric: tabular-nums; color: #eee; border-radius: 3px; padding: 0 2px; }
-  .g.post .t.lose .ab, .g.post .t.lose .sc { color: #777; }
-  .g .st { font-size: 11px; color: #999; margin-top: 2px; }
-  .g.live .st { color: #ff6b6b; }
-  .g.live .st::before { content: '● '; }
+  /* Top strip that drags the window while the controls are showing */
+  #drag { position: fixed; left: 0; right: 0; top: 0; height: 30px; -webkit-app-region: drag; z-index: 5; display: none; }
+  body.chrome #drag { display: block; }
+  body.panel #drag { display: none; }
+
+  /* Games */
+  #grid { position: fixed; inset: 0; display: grid; gap: 0; }
+  body.multi #grid { padding: 6px; gap: 6px; }
+  .cell { position: relative; min-width: 0; min-height: 0; background: #000; overflow: hidden; }
+  body.multi .cell { border-radius: 12px; background: #0c0c0d; }
+  webview { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; }
+  .ring { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+  body.multi .cell.audio .ring { box-shadow: inset 0 0 0 2px var(--accent); }
+
+  .bug { position: absolute; right: 18px; top: 16px; height: 40px; border-radius: 20px; padding: 0 15px 0 13px;
+    display: flex; align-items: center; gap: 13px; font-size: 14px; font-variant-numeric: tabular-nums;
+    pointer-events: none; white-space: nowrap; }
+  .bug .tm { display: flex; align-items: center; gap: 7px; font-weight: 600; }
+  .bug .tm i { width: 20px; height: 20px; border-radius: 10px; border: 2px solid rgba(255,255,255,.25); }
+  .bug .tm b { font-size: 16px; font-weight: 700; border-radius: 4px; padding: 0 2px; }
+  .bug .tm small { font-size: 11px; color: var(--faint); font-weight: 500; }
+  .bug .sep { width: 1px; height: 18px; background: rgba(255,255,255,.18); }
+  .bug .clk { display: flex; align-items: center; gap: 6px; color: #e5e5ea; font-weight: 500; }
+  .bug .clk.live i { width: 7px; height: 7px; border-radius: 4px; background: #ff453a; }
+  .bug svg { width: 17px; height: 17px; color: var(--accent); stroke-width: 2; }
+  .bug b.flash { animation: flash 2.5s ease-out; }
+  @keyframes flash { 0% { background: #ffd60a; color: #000; } 100% { background: transparent; } }
+  /* Small tiles: the score sits on a shade along the bottom instead */
+  .cell.small .bug { left: 0; right: 0; top: auto; bottom: 0; height: 44px; border-radius: 0; border: 0;
+    padding: 12px 12px 0; gap: 10px; font-size: 13px; backdrop-filter: none; box-shadow: none;
+    background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.75)); }
+  .cell.small .bug .tm b { font-size: 13px; }
+  .cell.small .bug .sep { display: none; }
+  .cell.small .bug .clk { margin-left: auto; }
+
+  .tag { position: absolute; left: 10px; top: 10px; height: 24px; border-radius: 12px; padding: 0 10px;
+    display: none; align-items: center; font-size: 11px; font-weight: 600; color: #ffd60a; pointer-events: none; }
+  .cell.next .tag { display: flex; }
+
+  .acts { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px;
+    background: rgba(0,0,0,.4); opacity: 0; pointer-events: none; }
+  .acts button { width: 46px; height: 46px; border-radius: 23px; display: flex; align-items: center;
+    justify-content: center; cursor: pointer; padding: 0; color: var(--text); }
+  .acts button:hover { background: rgba(70,70,74,.8); }
+  .acts button.on { color: var(--accent); }
+  body.multi.chrome:not(.panel) .cell.hover.loaded .acts { opacity: 1; }
+  body.multi.chrome:not(.panel) .cell.hover.loaded .acts button { pointer-events: auto; }
+
+  .empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 14px; text-align: center; padding: 24px; }
+  .empty h2 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
+  .cell.small .empty h2, body.multi .empty h2 { font-size: 18px; }
+  .empty p { margin: 0; color: var(--dim); font-size: 14px; line-height: 1.5; }
+  .empty .go { height: 40px; border-radius: 20px; border: 0; padding: 0 18px; background: var(--text); color: #000;
+    font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+  .empty .go svg { width: 18px; height: 18px; }
+  .empty input { width: min(360px, 90%); height: 40px; border-radius: 10px; border: 1px solid rgba(255,255,255,.14);
+    background: rgba(255,255,255,.06); padding: 0 14px; outline: none; text-align: center; user-select: text; }
+  .empty input:focus { border-color: rgba(255,255,255,.35); }
+
+  /* Control capsule */
+  #capsule { position: fixed; left: 50%; bottom: 30px; transform: translate(-50%, 10px); height: 56px;
+    border-radius: 28px; display: flex; align-items: center; gap: 4px; padding: 0 8px; z-index: 10;
+    opacity: 0; pointer-events: none; }
+  body.chrome:not(.panel) #capsule { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  .ic { width: 40px; height: 40px; border: 0; border-radius: 20px; background: transparent; display: flex;
+    align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+  .ic:hover { background: rgba(255,255,255,.1); }
+  .ic:disabled { opacity: .35; cursor: default; background: transparent; }
+  .ic.on { color: var(--accent); }
+  .div { width: 1px; height: 24px; background: rgba(255,255,255,.14); margin: 0 6px; }
+  .seg { display: flex; background: rgba(255,255,255,.07); border-radius: 18px; padding: 3px; }
+  .seg .ic { width: 44px; height: 32px; border-radius: 15px; color: var(--dim); }
+  .seg .ic.sel { background: rgba(255,255,255,.18); color: var(--text); }
+  #vol { -webkit-appearance: none; appearance: none; width: 96px; height: 4px; border-radius: 2px; margin: 0 10px 0 2px;
+    background: linear-gradient(var(--text), var(--text)) 0 / var(--v, 100%) 100% no-repeat, rgba(255,255,255,.22); }
+  #vol::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 7px; background: #fff;
+    box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+  #vol:disabled { opacity: .35; }
+  #caption { position: fixed; left: 50%; bottom: 98px; transform: translateX(-50%); font-size: 13px; font-weight: 500;
+    color: rgba(245,245,247,.85); white-space: nowrap; pointer-events: none; z-index: 10; opacity: 0;
+    text-shadow: 0 1px 6px rgba(0,0,0,.6); }
+  body.chrome:not(.panel) #caption { opacity: 1; }
+  #shade { position: fixed; left: 0; right: 0; bottom: 0; height: 200px; pointer-events: none; z-index: 4; opacity: 0;
+    background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.55)); }
+  body.chrome:not(.panel):not(.multi) #shade { opacity: 1; }
+  #toast { position: fixed; left: 50%; top: 22px; transform: translate(-50%, -8px); height: 36px; border-radius: 18px;
+    padding: 0 16px; display: flex; align-items: center; font-size: 13px; z-index: 40; opacity: 0; pointer-events: none; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* Panels */
+  #scrim { position: fixed; inset: 0; background: rgba(0,0,0,.38); z-index: 19; opacity: 0; pointer-events: none; }
+  body.dim #scrim { opacity: 1; pointer-events: auto; }
+  .h2 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+  .sec { font-size: 12px; font-weight: 600; color: var(--dim); margin: 18px 4px 7px; }
+  .x { margin-left: auto; width: 32px; height: 32px; border: 0; border-radius: 16px; background: rgba(255,255,255,.1);
+    display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+  .x svg { width: 16px; height: 16px; stroke-width: 2; }
+
+  #drawer { position: fixed; left: 16px; top: 16px; bottom: 16px; width: 344px; border-radius: 22px; z-index: 20;
+    padding: 18px 10px 12px; display: flex; flex-direction: column; transform: translateX(-380px); opacity: 0;
+    pointer-events: none; }
+  #drawer.open { transform: none; opacity: 1; pointer-events: auto; }
+  .dr-head { display: flex; align-items: baseline; gap: 8px; padding: 0 12px 4px; }
+  .dr-head span { font-size: 13px; color: var(--dim); }
+  .dr-head .kc { margin-left: auto; }
+  #drBody { flex: 1; overflow-y: auto; min-height: 0; }
+  #drBody .sec { margin: 14px 12px 4px; }
+  .g { display: block; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 12px;
+    padding: 10px 12px; cursor: pointer; }
+  .g:hover { background: rgba(255,255,255,.07); }
+  .g.audio { background: rgba(255,255,255,.1); }
+  .g .t { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; height: 22px; }
+  .g .t img { width: 20px; height: 20px; object-fit: contain; }
+  .g .t .ab { font-weight: 600; width: 44px; }
+  .g .t .rec { font-size: 12px; color: var(--faint); flex: 1; }
+  .g .t .sc { font-weight: 700; font-size: 15px; border-radius: 4px; padding: 0 2px; }
+  .g .t.lose { color: var(--faint); }
+  .g .st { display: flex; align-items: center; gap: 6px; font-size: 12px; margin-top: 5px; color: var(--dim); font-weight: 500; }
+  .g.live .st { color: #ff6961; }
+  .g.live .st::before { content: ''; width: 6px; height: 6px; border-radius: 3px; background: #ff453a; }
+  .g .st em { margin-left: auto; font-style: normal; font-weight: 600; color: var(--dim); }
+  .g.audio .st em { color: var(--accent); }
   .g .sc.flash { animation: flash 2.5s ease-out; }
-  @keyframes flash { 0% { background: #f5c518; color: #000; } 100% { background: transparent; } }
-  .sb-empty { color: #777; padding: 12px 4px; }
+  .more { border: 0; background: transparent; color: var(--dim); text-align: left; padding: 8px 12px; cursor: pointer; font-size: 13px; }
+  .more:hover { color: var(--text); }
+  .dr-empty { color: var(--faint); padding: 14px 12px; }
 
-  /* Settings dialog */
-  #settings { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none;
-    align-items: center; justify-content: center; z-index: 1000; }
-  #settings.open { display: flex; }
-  .set-box { width: min(640px, 92vw); background: #1a1a1a; border: 1px solid #333;
-    border-radius: 10px; padding: 18px 20px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
-  .set-box h2 { margin: 0 0 14px; font-size: 16px; color: #eee; }
-  .set-box label.f { display: block; color: #bbb; margin: 12px 0 5px; font-weight: 600; }
-  .set-box input[type=text] { width: 100%; background: #0d0d0d; color: #eee; border: 1px solid #3a3a3a;
-    border-radius: 5px; padding: 7px 9px; font: 12px ui-monospace, Menlo, monospace; }
-  .set-help { color: #888; margin-top: 6px; line-height: 1.5; }
-  .chip { display: inline-block; background: #262626; border: 1px solid #3a3a3a; border-radius: 4px;
-    padding: 0 5px; margin: 2px 2px 0 0; font: 11px ui-monospace, Menlo, monospace; color: #ddd; cursor: pointer; }
-  .chip:hover { background: #333; }
-  .set-preview { margin-top: 8px; color: #9fd3b0; font: 11px ui-monospace, Menlo, monospace;
-    word-break: break-all; min-height: 14px; }
-  .set-row { display: flex; align-items: center; gap: 8px; margin-top: 14px; color: #ccc; }
-  .set-actions { display: flex; gap: 8px; margin-top: 18px; align-items: center; }
-  .set-actions .grow { flex: 1; }
-  .set-msg { color: #888; }
-  .set-msg.err { color: #ff6b6b; }
-  .set-file { color: #666; font-size: 11px; margin-top: 10px; word-break: break-all; }
-  button.primary { background: #1f6f3f; border-color: #2fa05e; color: #fff; }
-  .cell { display: flex; flex-direction: column; min-width: 0; min-height: 0;
-    background: #000; outline: 1px solid #222; }
-  .bar { display: flex; gap: 4px; padding: 2px; background: #151515; }
-  .bar.hidden { display: none; }
-  .bar input { flex: 1; min-width: 0; background: #0d0d0d; color: #ddd;
-    border: 1px solid #333; border-radius: 3px; padding: 1px 6px; }
-  .bar .label { align-self: center; padding: 0 4px; color: #9fd3b0; white-space: nowrap;
-    max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
-  .bar .label:empty { display: none; }
-  .bar input.vol { flex: 0 0 70px; padding: 0; accent-color: #2fa05e; }
-  .bar button:disabled { opacity: .35; cursor: default; }
-  webview { flex: 1; min-height: 0; background: #000; }
-  .cell.audio { outline: 2px solid #2fa05e; }
+  #sheet { position: fixed; right: 16px; top: 16px; bottom: 16px; width: 400px; border-radius: 22px; z-index: 20;
+    padding: 16px 18px 18px; overflow-y: auto; background: rgba(30,30,32,.8); transform: translateX(440px); opacity: 0;
+    pointer-events: none; }
+  #sheet.open { transform: none; opacity: 1; pointer-events: auto; }
+  .sh-head { display: flex; align-items: center; gap: 6px; }
+  .back { border: 0; background: transparent; color: var(--accent); cursor: pointer; padding: 4px 0; display: flex;
+    align-items: center; font-size: 14px; }
+  .back svg { width: 18px; height: 18px; }
+  .lays { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .lay { border: 0; background: transparent; padding: 0; cursor: pointer; display: flex; flex-direction: column; gap: 6px;
+    align-items: stretch; width: 100%; min-width: 0; }
+  .lay .pic { width: 100%; height: 50px; border-radius: 8px; padding: 4px; background: rgba(255,255,255,.06); display: grid; gap: 3px; }
+  .lay .pic span { border-radius: 2px; background: rgba(255,255,255,.25); }
+  .lay .pic span:first-child { background: rgba(255,255,255,.55); }
+  .lay .pic.eq span { background: rgba(255,255,255,.4); }
+  .lay em { font-style: normal; font-size: 11px; color: var(--dim); text-align: center; }
+  .lay.sel .pic { box-shadow: 0 0 0 2px var(--accent); }
+  .lay.sel em { color: var(--text); }
+  .grp { background: rgba(255,255,255,.06); border-radius: 12px; overflow: hidden; }
+  .ln { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 14px; width: 100%;
+    border: 0; background: transparent; text-align: left; }
+  .ln + .ln { border-top: 1px solid rgba(255,255,255,.07); }
+  .ln > span:first-child { flex: 1; }
+  .ln small { display: block; font-size: 12px; color: var(--faint); margin-top: 1px; }
+  button.ln { cursor: pointer; }
+  button.ln:hover { background: rgba(255,255,255,.04); }
+  .ln .val { color: var(--dim); }
+  .ln svg { width: 16px; height: 16px; color: var(--faint); stroke-width: 2; }
+  .sw { width: 42px; height: 26px; border: 0; border-radius: 13px; padding: 2px; background: rgba(255,255,255,.16);
+    display: flex; cursor: pointer; transition: background .2s; flex: none; }
+  .sw::after { content: ''; width: 22px; height: 22px; border-radius: 11px; background: #fff;
+    box-shadow: 0 1px 3px rgba(0,0,0,.35); transition: transform .2s; }
+  .sw[aria-checked="true"] { background: var(--accent); }
+  .sw[aria-checked="true"]::after { transform: translateX(16px); }
+  .sw:disabled { opacity: .4; cursor: default; }
+  .tseg { display: flex; background: rgba(255,255,255,.08); border-radius: 8px; padding: 2px; flex: none; }
+  .tseg button { border: 0; background: transparent; color: #d1d1d6; font-size: 12px; font-weight: 500;
+    padding: 4px 10px; border-radius: 6px; cursor: pointer; }
+  .tseg button.sel { background: rgba(255,255,255,.2); color: #fff; }
+  .num { width: 52px; height: 28px; border-radius: 7px; border: 1px solid rgba(255,255,255,.14); background: rgba(0,0,0,.25);
+    text-align: center; outline: none; }
+  .field { width: 100%; height: 40px; border-radius: 10px; border: 1px solid rgba(255,255,255,.14); background: rgba(0,0,0,.3);
+    padding: 0 12px; outline: none; font: 12px ui-monospace, Menlo, monospace; user-select: text; }
+  .field:focus { border-color: rgba(255,255,255,.35); }
+  .help { color: var(--dim); font-size: 12px; line-height: 1.6; margin-top: 10px; }
+  .chip { display: inline-block; border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.06); border-radius: 6px;
+    padding: 0 6px; margin: 4px 4px 0 0; font: 11px/20px ui-monospace, Menlo, monospace; cursor: pointer; }
+  .chip:hover { background: rgba(255,255,255,.12); }
+  .prev { margin-top: 10px; color: #9fd3b0; font: 11px ui-monospace, Menlo, monospace; word-break: break-all; min-height: 14px; user-select: text; }
+  .btns { display: flex; gap: 8px; margin-top: 16px; align-items: center; }
+  .btn { height: 32px; border-radius: 8px; border: 0; padding: 0 14px; background: rgba(255,255,255,.12); cursor: pointer; font-size: 13px; font-weight: 500; }
+  .btn:hover { background: rgba(255,255,255,.18); }
+  .btn.pri { background: var(--accent); color: #000; font-weight: 600; }
+  .msg { flex: 1; color: var(--dim); font-size: 12px; }
+  .msg.err { color: #ff6961; }
+  .file { color: var(--faint); font-size: 11px; margin-top: 14px; word-break: break-all; user-select: text; }
+
+  #palette { position: fixed; left: 50%; top: 150px; transform: translate(-50%, -8px); width: 620px; border-radius: 18px;
+    overflow: hidden; z-index: 30; background: rgba(30,30,32,.82); opacity: 0; pointer-events: none; }
+  #palette.open { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  .pq { display: flex; align-items: center; gap: 12px; padding: 0 18px; height: 60px; border-bottom: 1px solid rgba(255,255,255,.08); }
+  .pq svg { color: var(--dim); stroke-width: 2; }
+  .pq input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 18px; user-select: text; }
+  #pList { padding: 8px; max-height: 420px; overflow-y: auto; }
+  #pList .sec { margin: 8px 12px 4px; }
+  .it { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: transparent; text-align: left;
+    padding: 0 12px; height: 44px; border-radius: 10px; cursor: pointer; }
+  .it.sel { background: rgba(255,255,255,.1); }
+  .it svg { width: 18px; height: 18px; color: var(--dim); }
+  .it .dot { width: 8px; height: 8px; border-radius: 4px; background: #636366; flex: none; }
+  .it .dot.live { background: #ff453a; }
+  .it b { font-weight: 600; }
+  .it .meta { color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .it .hint { margin-left: auto; font-size: 12px; color: var(--dim); white-space: nowrap; }
+  .p-none { color: var(--faint); padding: 16px 12px; }
+  .pfoot { display: flex; gap: 18px; align-items: center; padding: 10px 20px; border-top: 1px solid rgba(255,255,255,.08);
+    font-size: 12px; color: var(--dim); }
+  .pfoot span:last-child { margin-left: auto; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fade, .sw, .sw::after { transition: none; }
+    .bug b.flash, .g .sc.flash { animation: none; outline: 2px solid #ffd60a; }
+  }
 </style>
 </head>
 <body>
-<div id="toolbar">
-  <button id="games" title="Open one cell per live or upcoming NBA game. The link comes from gameUrl in config.json">Today's games</button>
-  <label title="Load all of today's games each time the app starts (otherwise pick them from the sidebar)"><input id="autoGames" type="checkbox"> On start</label>
-  <span id="gamesMsg" style="color:#888"></span>
-  <span>Layout</span>
-  <select id="layout" title="Today's games picks this for you">
-    <option value="1">1 game</option>
-    <option value="2s">2 games · 1 big + 1</option>
-    <option value="2g">2 games · equal</option>
-    <option value="3s">3 games · 1 big + 2</option>
-    <option value="3g">3 games · equal</option>
-    <option value="4s">4 games · 1 big + 3</option>
-    <option value="4g">4 games · equal</option>
-    <option value="">Grid (columns × rows)</option>
-  </select>
-  <button id="viewBtn" title="For this number of games: switch between one big window and equal tiles"></button>
-  <span id="gridCtl"><span>Columns</span> <input id="cols" type="number" min="1" max="6">
-  <span>Rows</span> <input id="rows" type="number" min="1" max="6"></span>
-  <label><input id="exclusive" type="checkbox" checked> One audio at a time</label>
-  <label title="Blocks ad and tracker requests and hides ad slots"><input id="adblock" type="checkbox"> Block ads</label>
-  <span id="adcount" style="color:#888"></span>
-  <button id="muteAll">Mute all</button>
-  <button id="toggleBars">Hide cell bars</button>
-  <button id="openSettings" title="Settings: game link and options">⚙ Settings</button>
-  <button id="toggleToolbar">Hide this bar (Ctrl+H)</button>
-  <span style="margin-left:auto;color:#888">Green outline = audio on</span>
-</div>
-<div id="settings" role="dialog" aria-label="Settings">
-  <div class="set-box">
-    <h2>Settings</h2>
-    <label class="f" for="setUrl">Game link</label>
-    <input type="text" id="setUrl" spellcheck="false" placeholder="https://…">
-    <div class="set-help">Opened for each game you pick. Click a placeholder to insert it:
-      <span class="chip" data-ph="{home}" title="Home team name, lower case (76ers, knicks)">{home}</span>
-      <span class="chip" data-ph="{away}" title="Away team name, lower case">{away}</span>
-      <span class="chip" data-ph="{homeCode}" title="Home team code, lower case (phi, nyk)">{homeCode}</span>
-      <span class="chip" data-ph="{awayCode}" title="Away team code, lower case">{awayCode}</span>
-      <span class="chip" data-ph="{date}" title="Game day, YYYY-MM-DD">{date}</span>
-      <span class="chip" data-ph="{espnId}" title="ESPN game ID">{espnId}</span>
-    </div>
-    <div class="set-preview" id="setPreview"></div>
-    <label class="set-row"><input type="checkbox" id="setFinished"> Include finished games in Today's games</label>
-    <div class="set-actions">
-      <button id="setDefault" title="NBA.com / League Pass">Use League Pass link</button>
-      <span class="set-msg grow" id="setMsg"></span>
-      <button id="setCancel">Cancel</button>
-      <button id="setSave" class="primary">Save</button>
-    </div>
-    <div class="set-file" id="setFile"></div>
+<div id="drag"></div>
+<div id="grid"></div>
+<div id="shade" class="fade"></div>
+<div id="caption" class="fade"></div>
+<div id="toast" class="glass fade" role="status"></div>
+
+<div id="capsule" class="glass fade" role="toolbar" aria-label="Controls">
+  <button class="ic" id="cPlay" aria-label="Play or pause (Space)"></button>
+  <button class="ic" id="cSound" aria-label="Sound on or off"></button>
+  <input id="vol" type="range" min="0" max="100" value="100" aria-label="Volume">
+  <span class="div"></span>
+  <div class="seg">
+    <button class="ic" id="cOne" aria-label="One game" title="One game"></button>
+    <button class="ic" id="cSpot" aria-label="One big window, the rest small" title="One big + small"></button>
+    <button class="ic" id="cEqual" aria-label="Equal tiles" title="Equal tiles"></button>
   </div>
+  <span class="div"></span>
+  <button class="ic" id="cScores" aria-label="Tonight's games (G)" title="Tonight's games (G)"></button>
+  <button class="ic" id="cSettings" aria-label="Settings (⌘,)" title="Settings (⌘,)"></button>
 </div>
-<div id="main">
-  <aside id="sidebar">
-    <div class="sb-head">
-      <span class="sb-title">Today's games<small id="sbDate"></small></span>
-      <button id="sbToggle" title="Collapse or expand the games sidebar">«</button>
-      <span class="sb-tab" id="sbTab">SCORES</span>
+
+<div id="scrim"></div>
+
+<aside id="drawer" class="glass fade" aria-label="Tonight's games">
+  <div class="dr-head"><h2 class="h2">Tonight</h2><span id="drDate"></span><span class="kc">G</span></div>
+  <div id="drBody"><div class="dr-empty">Loading scores…</div></div>
+</aside>
+
+<section id="sheet" class="glass fade" aria-label="Settings">
+  <div id="shMain">
+    <div class="sh-head"><h2 class="h2">Settings</h2><button class="x" id="shClose" aria-label="Close settings"></button></div>
+    <div class="sec">Layout</div>
+    <div class="lays" id="lays"></div>
+    <div class="grp" id="gridRow" style="margin-top: 10px">
+      <div class="ln"><span>Columns × rows</span>
+        <input class="num" id="cols" type="number" min="1" max="6" aria-label="Columns"> ×
+        <input class="num" id="rows" type="number" min="1" max="6" aria-label="Rows"></div>
     </div>
-    <div class="sb-body" id="sbBody"><div class="sb-empty">Loading scores…</div></div>
-  </aside>
-  <div id="grid"></div>
+    <div class="sec">Sound</div>
+    <div class="grp">
+      <div class="ln"><span>One game at a time<small>Listening to a game mutes the others</small></span><button class="sw" role="switch" data-k="exclusive" aria-label="One game at a time"></button></div>
+      <div class="ln"><span>Sound follows the big window</span><button class="sw" role="switch" data-k="followBig" aria-label="Sound follows the big window"></button></div>
+    </div>
+    <div class="sec">On screen</div>
+    <div class="grp">
+      <div class="ln"><span>Score</span><div class="tseg" data-k="scoreBug"><button data-v="off">Off</button><button data-v="compact">Compact</button><button data-v="full">Full</button></div></div>
+      <div class="ln"><span>Hide controls after</span><div class="tseg" data-k="hideAfter"><button data-v="1">1 s</button><button data-v="2">2 s</button><button data-v="5">5 s</button></div></div>
+      <div class="ln"><span>Flash when the score changes</span><button class="sw" role="switch" data-k="flash" aria-label="Flash when the score changes"></button></div>
+    </div>
+    <div class="sec">Video</div>
+    <div class="grp">
+      <div class="ln"><span>Fill the window<small>Crops the site around the video</small></span><button class="sw" role="switch" data-k="fill" aria-label="Fill the window"></button></div>
+      <div class="ln"><span>Block ads<small id="adSub">Ads and trackers; lists refresh weekly</small></span><button class="sw" role="switch" data-k="adblock" aria-label="Block ads"></button></div>
+    </div>
+    <div class="sec">Games</div>
+    <div class="grp">
+      <div class="ln"><span>Open tonight's games at launch</span><button class="sw" role="switch" data-k="autoGames" aria-label="Open tonight's games at launch"></button></div>
+      <div class="ln"><span>Include finished games<small>When opening all of tonight's games</small></span><button class="sw" role="switch" data-k="includeFinished" aria-label="Include finished games"></button></div>
+      <button class="ln" id="openAll"><span>Open all tonight's games</span><span class="val" id="openAllMsg"></span></button>
+      <button class="ln" id="toLink"><span>Where games open</span><span class="val" id="linkName"></span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div>
+  </div>
+  <div id="shLink" hidden>
+    <div class="sh-head"><button class="back" id="shBack"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>Settings</button><button class="x" id="shClose2" aria-label="Close settings"></button></div>
+    <h2 class="h2" style="margin-top: 10px">Where games open</h2>
+    <div class="sec">Game link</div>
+    <input class="field" id="setUrl" spellcheck="false" placeholder="https://…" aria-label="Game link">
+    <div class="help">Opened for each game you pick. Click a placeholder to insert it:<br>
+      <span class="chip" data-ph="{home}" title="Home team name, lower case (76ers, knicks)">{home}</span><span class="chip" data-ph="{away}" title="Away team name, lower case">{away}</span><span class="chip" data-ph="{homeCode}" title="Home team code, lower case (phi, nyk)">{homeCode}</span><span class="chip" data-ph="{awayCode}" title="Away team code, lower case">{awayCode}</span><span class="chip" data-ph="{date}" title="Game day, YYYY-MM-DD">{date}</span><span class="chip" data-ph="{espnId}" title="ESPN game ID">{espnId}</span>
+    </div>
+    <div class="prev" id="setPreview"></div>
+    <div class="btns">
+      <button class="btn" id="setDefault" title="NBA.com / League Pass">Use League Pass</button>
+      <span class="msg" id="setMsg"></span>
+      <button class="btn pri" id="setSave">Save</button>
+    </div>
+    <div class="file" id="setFile"></div>
+  </div>
+</section>
+
+<div id="palette" class="glass fade" role="dialog" aria-label="Quick jump">
+  <div class="pq"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input id="pInput" placeholder="Search games, layouts, settings, or paste a link" spellcheck="false" aria-label="Search games, layouts and settings">
+    <span class="kc">esc</span></div>
+  <div id="pList" role="listbox"></div>
+  <div class="pfoot"><span><span class="kc">↵</span> Watch and listen</span><span><span class="kc">⇧ ↵</span> Add without sound</span><span><span class="kc">⌘ K</span> anywhere</span></div>
 </div>
 
 <script>
 const PARTITION = 'persist:multiview'; // keeps your site logins between runs
 const $ = id => document.getElementById(id);
+const esc = t => String(t ?? '').replace(/[&<>"']/g, ch =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+
+const ICON = {
+  play: '<path d="M7 5l12 7-12 7z"/>', pause: '<path d="M8 5v14M16 5v14"/>',
+  sound: '<path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>',
+  quiet: '<path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>',
+  muted: '<path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
+  one: '<rect x="3" y="5" width="18" height="14" rx="2"/>',
+  spot: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14M15 12h6"/>',
+  equal: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14M3 12h18"/>',
+  grid: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14M15 5v14M3 12h18"/>',
+  list: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+  expand: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  reload: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  fill: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/>',
+};
+const svg = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
+document.querySelectorAll('.x').forEach(b => b.innerHTML = svg('close'));
+[['cOne', 'one'], ['cSpot', 'spot'], ['cEqual', 'equal'], ['cScores', 'list'], ['cSettings', 'sliders']]
+  .forEach(([id, n]) => $(id).innerHTML = svg(n));
 
 let state;
 try { state = JSON.parse(localStorage.getItem('multiview')); } catch (e) {}
 if (!state || !state.cells) state = { cols: 2, rows: 2, cells: [] };
-let cells = [];          // { el, wv, input, muteBtn, fillBtn, muted }
-let barsHidden = false;
+// Settings kept with the layout (older saves won't have them)
+state = { exclusive: true, followBig: true, scoreBug: 'compact', hideAfter: 2, flash: true, fill: true, ...state };
+let cells = [];          // { el, wv, muted, url, label, game, ... }
 const MAX_GAMES = 4;     // games shown at most; past this, a new pick replaces the least recent
-let lastCell = null;     // the cell you last clicked
+let sbGames = [];        // tonight's games, from the last score refresh
+let config = { gameUrl: '', includeFinished: false };   // config.json, via the main process
 
 function save() {
   state.cells = cells.map(c => ({ url: c.url || '', fill: c.fill, label: c.label || '' }));
   localStorage.setItem('multiview', JSON.stringify(state));
+}
+
+let toastTimer;
+function toast(text, ms = 3000) {
+  $('toast').textContent = text;
+  $('toast').classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').classList.remove('show'), ms);
 }
 
 // Fill runs in the main process (fill.js) so it can reach videos inside iframes
@@ -188,39 +383,29 @@ function applyFill(c) {
 function control(c, action, value) {
   if (!c.ready) return Promise.resolve(null);
   return window.mvControl(c.wv.getWebContentsId(), action, value)
-    .then(st => { showControls(c, st); return st; }, () => null);
-}
-
-function showControls(c, st) {
-  c.playBtn.disabled = c.vol.disabled = !st;
-  if (!st) { c.playBtn.textContent = '▶'; return; }
-  c.playBtn.textContent = st.paused ? '▶' : '⏸';
-  c.playBtn.title = st.paused ? 'Play' : 'Pause';
-  if (!c.dragging) c.vol.value = Math.round(st.volume * 100);
+    .then(st => { c.st = st; showCapsule(); return st; }, () => null);
 }
 
 function applyMute(c) {
-  if (!c.ready) return;
-  c.wv.setAudioMuted(c.muted);
-  c.muteBtn.textContent = c.muted ? '🔇' : '🔊';
-  c.muteBtn.classList.toggle('on', !c.muted);
   c.el.classList.toggle('audio', !c.muted);
+  if (c.ready) c.wv.setAudioMuted(c.muted);
 }
 
 function setMuted(c, muted) {
   c.muted = muted;
-  if (!muted && $('exclusive').checked) {
-    cells.forEach(o => { if (o !== c && !o.muted) { o.muted = true; applyMute(o); } });
+  if (!muted && state.exclusive) {
+    cells.forEach(o => { if (o !== c && !o.muted) { o.muted = true; applyMute(o); updateBug(o); } });
   }
   applyMute(c);
   if (!muted) control(c, 'unmute');   // many players autoplay with the video muted
-  if (sbGames.length) renderSidebar(sbGames);   // move the 🔊 marker
+  updateBug(c);
+  showCapsule();
+  renderDrawer();
 }
 
-function setLabel(c, label, status) {
+function setLabel(c, label) {
   c.label = label || '';
-  c.labelEl.textContent = c.label + (c.label && status ? ' · ' + status : '');
-  c.labelEl.title = c.labelEl.textContent;
+  if (!c.label) c.game = null;
 }
 
 function loadUrl(c, url) {
@@ -228,40 +413,44 @@ function loadUrl(c, url) {
   if (!url) return;
   if (!/^([a-z][a-z0-9+.-]*:\/\/|about:)/i.test(url)) url = 'https://' + url;
   c.url = url;
-  c.input.value = url;
   c.wv.src = url;
+  c.el.classList.add('loaded');
+  c.emptyEl.hidden = true;
   save();
 }
 
-function makeCell(i, saved) {
+function makeCell(saved) {
   const el = document.createElement('div');
   el.className = 'cell';
   el.innerHTML = `
-    <div class="bar${barsHidden ? ' hidden' : ''}">
-      <button class="mute" title="Audio on/off">🔇</button>
-      <button class="play" title="Play/pause" disabled>▶</button>
-      <input class="vol" type="range" min="0" max="100" value="100" title="Volume" disabled>
-      <span class="label"></span>
-      <input class="url" placeholder="Paste video page URL and press Enter">
-      <button class="fill" title="Make the video fill this cell">Fill</button>
-      <button class="reload" title="Reload">⟳</button>
+    <webview partition="${PARTITION}" allowpopups="false"></webview>
+    <div class="ring"></div>
+    <div class="bug glass" hidden></div>
+    <div class="tag glass">Replaced next</div>
+    <div class="acts fade">
+      <button class="glass a-big" aria-label="Make this the big window" title="Make big">${svg('expand')}</button>
+      <button class="glass a-snd" aria-label="Listen to this game" title="Listen">${svg('quiet')}</button>
+      <button class="glass a-x" aria-label="Close this game" title="Close">${svg('close')}</button>
     </div>
-    <webview partition="${PARTITION}" allowpopups="false"></webview>`;
+    <div class="empty">
+      <h2>Pick a game</h2>
+      <p>Press <span class="kc">G</span> for tonight's games, or paste a link.</p>
+      <button class="go">${svg('list')}Tonight's games</button>
+      <input placeholder="Paste a video page link and press Enter" spellcheck="false" aria-label="Video page link">
+    </div>`;
   const c = {
-    el, wv: el.querySelector('webview'), input: el.querySelector('.url'),
-    playBtn: el.querySelector('.play'), vol: el.querySelector('.vol'), dragging: false,
-    muteBtn: el.querySelector('.mute'), fillBtn: el.querySelector('.fill'),
-    muted: true, fill: saved ? saved.fill !== false : true, url: '', ready: false,
+    el, wv: el.querySelector('webview'), bugEl: el.querySelector('.bug'), emptyEl: el.querySelector('.empty'),
+    muted: true, fill: state.fill, url: '', label: '', game: null, ready: false, st: null,
     autoplayUntil: 0,   // keep starting the video until then (players often load paused)
     lastUsed: 0,        // when you last picked this game: sets its place, and the least recent goes first
-    labelEl: el.querySelector('.label')
   };
   setLabel(c, saved && saved.label);
-  c.fillBtn.classList.toggle('on', c.fill);
-  el.addEventListener('pointerdown', () => { lastCell = c; }, true);
-  c.wv.addEventListener('focus', () => { lastCell = c; });
 
-  c.wv.addEventListener('dom-ready', () => { c.ready = true; applyMute(c); applyFill(c); });
+  c.wv.addEventListener('dom-ready', () => {
+    c.ready = true;
+    c.wcId = c.wv.getWebContentsId();
+    applyMute(c); applyFill(c);
+  });
   // Players often build the <video> a moment after load, so retry
   c.wv.addEventListener('did-finish-load', () => {
     c.autoplayUntil = Date.now() + 30000;   // autoplay: try for 30 s after each page load
@@ -273,41 +462,30 @@ function makeCell(i, saved) {
   });
   // A game cell keeps its game link (sites like nba.com rewrite the address
   // after loading, which would drop ?watchLive); other cells remember where they are
-  const navigated = url => { if (!c.label) { c.url = url; save(); } c.input.value = url; };
+  const navigated = url => {
+    if (c.label || !c.url || /^about:/.test(url)) return;   // closed cells load about:blank
+    c.url = url; save(); showCapsule();
+  };
   c.wv.addEventListener('did-navigate', e => navigated(e.url));
   c.wv.addEventListener('did-navigate-in-page', e => { if (e.isMainFrame) navigated(e.url); });
 
-  c.muteBtn.onclick = () => {
-    setMuted(c, !c.muted);
-    if (!c.muted && c.url) { touch(c); arrange(); }   // listening to it makes it the most recent
-  };
-  c.playBtn.onclick = () => { c.autoplayUntil = 0; control(c, 'toggle'); };   // you're in charge now
-  let volBusy = false;
-  c.vol.addEventListener('pointerdown', () => { c.dragging = true; });
-  c.vol.addEventListener('change', () => { c.dragging = false; });
-  c.vol.addEventListener('input', () => {
-    const v = c.vol.value / 100;
-    if (v > 0 && c.muted) setMuted(c, false);   // turning it up means you want to hear it
-    if (volBusy) return;                        // one update in flight at a time
-    volBusy = true;
-    control(c, 'volume', v).finally(() => {
-      volBusy = false;
-      if (Math.abs(c.vol.value / 100 - v) > 0.001) control(c, 'volume', c.vol.value / 100);
-    });
+  el.querySelector('.a-big').onclick = () => makeBig(c);
+  el.querySelector('.a-snd').onclick = () => setMuted(c, !c.muted);
+  el.querySelector('.a-x').onclick = () => closeCell(c);
+  el.querySelector('.go').onclick = () => openDrawer(true);
+  const input = el.querySelector('.empty input');
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && input.value.trim()) { setLabel(c, ''); loadUrl(c, input.value); touch(c); setMuted(c, false); arrange(); }
   });
-  c.fillBtn.onclick = () => { c.fill = !c.fill; c.fillBtn.classList.toggle('on', c.fill); applyFill(c); save(); };
-  el.querySelector('.reload').onclick = () => c.wv.reload();
-  c.input.addEventListener('keydown', e => {
-    if (e.key === 'Enter') { setLabel(c, ''); loadUrl(c, c.input.value); }   // typed by hand: no game label
-  });
+  el.addEventListener('pointermove', () => setHover(c));
 
   if (saved && saved.url) loadUrl(c, saved.url);
   return c;
 }
 
-// Fixed layouts for 1-4 games. Cell 0 is the first game (live games come first).
-// Two views, like Zoom. Slots are [column, row], filled in order of recency:
-// slot 0 holds the game you picked most recently.
+// --- Layouts ------------------------------------------------------------
+// Fixed layouts for 1-4 games. Two views, like Zoom. Slots are [column, row],
+// filled in order of recency: slot 0 holds the game you picked most recently.
 //   speaker: one big window for the most recent game, the rest small beside it
 //   gallery: equal-size tiles (3 games: two on top, one centred below)
 const VIEWS = {
@@ -333,17 +511,6 @@ const viewFor = n => {
 const layoutFor = n => VIEWS[viewFor(n)][n];
 function setView(n, view) { state.views = { ...(state.views || {}), [n]: view }; }
 
-// Keep the Layout menu, view button and Columns/Rows boxes showing the current setup
-function syncControls() {
-  const n = state.layout, L = layoutFor(n);
-  $('layout').value = !L ? '' : n === '1' ? '1' : n + (viewFor(n) === 'gallery' ? 'g' : 's');
-  $('gridCtl').style.display = L ? 'none' : '';
-  $('cols').value = state.cols;
-  $('rows').value = state.rows;
-  showViewBtn();
-}
-
-// Size the grid for the current layout and view, then place the cells
 function applyGrid() {
   const L = layoutFor(state.layout);
   $('grid').style.gridTemplateColumns = L ? L.cols : `repeat(${state.cols}, 1fr)`;
@@ -362,30 +529,34 @@ function setCellCount(n) {
     });
     out.el.remove();
     cells.splice(cells.indexOf(out), 1);
-    if (lastCell === out) lastCell = null;
   }
   while (cells.length < n) {
-    const c = makeCell(cells.length, null);
-    c.fill = true; c.fillBtn.classList.add('on');
+    const c = makeCell(null);
     cells.push(c);
     grid.appendChild(c.el);
   }
 }
 
+const ordered = () => cells.slice().sort((a, b) => (!!b.url - !!a.url) || (b.lastUsed - a.lastUsed));
+const bigCell = () => ordered()[0];
+
 // Put the cells in their slots by recency. Only the CSS grid position changes,
 // so no page is moved in the document or reloaded.
 function arrange() {
   const L = layoutFor(state.layout);
-  const order = cells.slice().sort((a, b) => (!!b.url - !!a.url) || (b.lastUsed - a.lastUsed));
-  order.forEach((c, i) => {
-    // Grid mode: fill row by row, most recent first
+  const speaker = !!L && viewFor(state.layout) !== 'gallery';
+  document.body.classList.toggle('multi', cells.length > 1);
+  ordered().forEach((c, i) => {
     const slot = L ? L.slots[i] : [String(i % state.cols + 1), String(Math.floor(i / state.cols) + 1)];
     c.el.style.gridColumn = slot ? slot[0] : '';
     c.el.style.gridRow = slot ? slot[1] : '';
-    c.el.classList.toggle('big', !!L && i === 0 && cells.length > 1 && viewFor(state.layout) !== 'gallery');
+    c.el.classList.toggle('big', speaker && i === 0 && cells.length > 1);
+    c.el.classList.toggle('small', (speaker && i > 0) || (!L && cells.length > 4));
   });
   showNextToReplace();
-  syncControls();
+  cells.forEach(updateBug);
+  showCapsule();
+  syncSheet();
 }
 function touch(c) { c.lastUsed = Date.now(); }
 
@@ -394,17 +565,15 @@ function build() {
   const grid = $('grid');
   const L = layoutFor(state.layout);
   grid.innerHTML = '';
-  grid.style.gridTemplateColumns = L ? L.cols : `repeat(${state.cols}, 1fr)`;
-  grid.style.gridTemplateRows = L ? L.rows : `repeat(${state.rows}, 1fr)`;
   cells = [];
   const count = L ? L.count : state.cols * state.rows;
   for (let i = 0; i < count; i++) {
-    const c = makeCell(i, old[i]);
+    const c = makeCell(old[i]);
     c.lastUsed = -i;   // keep the saved order: first cell is the most recent
     cells.push(c);
     grid.appendChild(c.el);
   }
-  arrange();
+  applyGrid();
   save();
 }
 
@@ -418,21 +587,9 @@ function growTo(n) {
   save();
 }
 
-
-function relayout() {   // Columns / Rows changed
-  state.layout = '';
-  state.cols = Math.max(1, Math.min(6, +$('cols').value || 1));
-  state.rows = Math.max(1, Math.min(6, +$('rows').value || 1));
-  setCellCount(state.cols * state.rows);
-  applyGrid();
-  save();
-}
-
-$('cols').onchange = relayout;
-$('rows').onchange = relayout;
-$('layout').onchange = () => {   // e.g. "3g" = 3 games, equal; "3s" = 3 games, 1 big + 2
-  const v = $('layout').value;
-  if (!v) {                          // Grid: fit the cells you have
+// Layout picks: '1', '2s' (2 games, 1 big + 1), '3g' (3 games, equal), or 'grid'
+function setLayout(v) {
+  if (v === 'grid') {
     state.layout = '';
     Object.assign(state, gridFor(cells.length));
     setCellCount(state.cols * state.rows);
@@ -444,209 +601,475 @@ $('layout').onchange = () => {   // e.g. "3g" = 3 games, equal; "3s" = 3 games, 
   }
   applyGrid();
   save();
-};
-$('muteAll').onclick = () => cells.forEach(c => { c.muted = true; applyMute(c); });
-$('toggleBars').onclick = () => {
-  barsHidden = !barsHidden;
-  document.querySelectorAll('.bar').forEach(b => b.classList.toggle('hidden', barsHidden));
-  $('toggleBars').textContent = barsHidden ? 'Show cell bars' : 'Hide cell bars';
-};
-function toggleToolbar() {
-  $('toolbar').classList.toggle('hidden');
-  $('main').classList.toggle('full');
+  renderDrawer();
 }
-$('toggleToolbar').onclick = toggleToolbar;
-window.addEventListener('keydown', e => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'h') { e.preventDefault(); toggleToolbar(); }
-});
-
-// Speaker / gallery view toggle (remembered)
-function showViewBtn() {
-  const n = state.layout, g = viewFor(n) === 'gallery';
-  $('viewBtn').textContent = g ? '▦ Equal' : '▣ 1 big';
-  $('viewBtn').title = `${n} games: switch to ${g ? 'one big window + small' : 'equal windows'} (remembered for ${n} games)`;
-  $('viewBtn').style.display = layoutFor(n) && n !== '1' ? '' : 'none';
-}
-$('viewBtn').onclick = () => {
+// The capsule's view buttons: keep the number of games, change how they're arranged
+function setViewNow(view) {
   const n = state.layout;
-  setView(n, viewFor(n) === 'gallery' ? 'speaker' : 'gallery');
+  if (!layoutFor(n) || n === '1') return;
+  setView(n, view);
   applyGrid();
   save();
-};
+}
+function relayout() {   // Columns / Rows changed
+  state.layout = '';
+  state.cols = Math.max(1, Math.min(6, +$('cols').value || 1));
+  state.rows = Math.max(1, Math.min(6, +$('rows').value || 1));
+  setCellCount(state.cols * state.rows);
+  applyGrid();
+  save();
+}
+$('cols').onchange = relayout;
+$('rows').onchange = relayout;
 
-// Each launch starts fresh with one empty cell: pick games from the sidebar.
-// Tick "On start" to load all of today's games instead.
-if (state.autoGames !== true) { state.layout = '1'; state.cells = []; }
-build();
-
-// Today's games: one cell per live or upcoming game (games.js, config.json)
 function gridFor(n) {
   const cols = Math.min(6, Math.ceil(Math.sqrt(n)));
   return { cols, rows: Math.min(6, Math.ceil(n / cols)) };
 }
-async function loadGames() {
-  const msg = $('gamesMsg');
-  msg.textContent = 'Looking up games…';
-  const r = await window.mvGames();
-  if (r.error) { msg.textContent = r.error; return; }
-  if (!r.games.length) { msg.textContent = 'No live or upcoming games today'; return; }
-  const games = r.games.slice(0, 36);
-  if (games.length <= 4) state.layout = String(games.length);
-  else Object.assign(state, { layout: '' }, gridFor(games.length));
-  state.cells = games.map(g => ({ url: g.url, fill: true, label: g.home }));
-  build();
-  games.forEach((g, i) => setLabel(cells[i], g.home, g.status));
-  if (sbGames.length) renderSidebar(sbGames);   // mark which games are now on screen
-  const live = games.filter(g => g.state === 'in').length;
-  msg.textContent = games.length + ' game' + (games.length > 1 ? 's' : '') + (live ? ', ' + live + ' live' : '');
+
+// --- Tile actions ---------------------------------------------------------
+function makeBig(c) {
+  touch(c);
+  if (state.followBig && c.url) setMuted(c, false);
+  arrange();
+  renderDrawer();
 }
-$('games').onclick = () => loadGames().catch(e => { $('gamesMsg').textContent = String(e); });
-
-// --- Sidebar: all of today's games with a live score ticker -----------------
-// One refresh every 20 s feeds both the sidebar and the game labels on cells.
-const esc = t => String(t ?? '').replace(/[&<>"']/g, ch =>
-  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
-let lastScores = {};     // espnId -> "away-home", to flash scores that change
-let sbGames = [];
-
-function teamRow(g, side, lose) {
-  const p = side === 'home' ? 'home' : 'away';
-  const score = g.state === 'pre' ? '' : g[p + 'Score'];
-  return `<div class="t${lose ? ' lose' : ''}">
-    ${g[p + 'Logo'] ? `<img src="${esc(g[p + 'Logo'])}" alt="">` : ''}
-    <span class="ab">${esc(g[p + 'Abbr'])}</span>
-    <span class="rec">${esc(g[p + 'Record'])}</span>
-    <span class="sc" data-side="${p}">${esc(score)}</span></div>`;
-}
-
-function startTime(g) {
-  const d = new Date(g.start);
-  return isNaN(d) ? g.status : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-}
-
-function renderSidebar(games) {
-  sbGames = games;
-  const body = $('sbBody');
-  if (!games.length) { body.innerHTML = '<div class="sb-empty">No games today</div>'; return; }
-  const open = new Set(cells.filter(c => c.label).map(c => c.label));
-  const audio = new Set(cells.filter(c => c.label && !c.muted).map(c => c.label));
-  const sections = [['in', 'Live'], ['pre', 'Upcoming'], ['post', 'Final']];
-  let html = '';
-  for (const [state, title] of sections) {
-    const list = games.filter(g => g.state === state);
-    if (!list.length) continue;
-    html += `<div class="sb-sec">${title} · ${list.length}</div>`;
-    for (const g of list) {
-      const a = +g.awayScore, h = +g.homeScore, done = state === 'post';
-      html += `<div class="g ${state === 'in' ? 'live' : state}${open.has(g.home) ? ' ingrid' : ''}${audio.has(g.home) ? ' audio' : ''}"
-          data-id="${esc(g.espnId)}" title="Show ${esc(g.away)} at ${esc(g.home)} and listen to it">
-        ${teamRow(g, 'away', done && a < h)}${teamRow(g, 'home', done && h < a)}
-        <div class="st">${esc(state === 'pre' ? startTime(g) : g.status)}</div></div>`;
-    }
+function closeCell(c) {
+  if (cells.length <= 1) {   // last one: back to the empty screen
+    c.wv.src = 'about:blank'; c.url = ''; setLabel(c, ''); c.el.classList.remove('loaded'); c.emptyEl.hidden = false;
+  } else {
+    c.el.remove();
+    cells.splice(cells.indexOf(c), 1);
+    if (state.layout) state.layout = String(cells.length);
+    else Object.assign(state, gridFor(cells.length)), setCellCount(state.cols * state.rows);
   }
-  body.innerHTML = html;
-  // Flash any score that changed since the last refresh
-  for (const g of games) {
-    const now = g.awayScore + '-' + g.homeScore, before = lastScores[g.espnId];
-    if (before && before !== now) {
-      const [ba, bh] = before.split('-');
-      const card = body.querySelector(`.g[data-id="${CSS.escape(g.espnId)}"]`);
-      if (card && ba !== g.awayScore) card.querySelector('.sc[data-side="away"]').classList.add('flash');
-      if (card && bh !== g.homeScore) card.querySelector('.sc[data-side="home"]').classList.add('flash');
-    }
-    lastScores[g.espnId] = now;
-  }
-  if (games[0]) $('sbDate').textContent = new Date(games[0].date + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric' });
+  if (c.muted === false && state.followBig) { const b = bigCell(); if (b && b.url && b !== c) setMuted(b, false); }
+  applyGrid();
+  save();
+  renderDrawer();
 }
-
-// Click a game: show it in the big window and give it the audio.
-// Fills an empty cell first, then grows the grid up to MAX_GAMES; once full,
-// it replaces the least recent game. The others shift down one place each.
 function leastRecent() {
   return cells.filter(c => c.url).reduce((a, b) => (b.lastUsed < a.lastUsed ? b : a));
 }
-function openGame(g) {
+// Where a new game or link goes: an empty cell, else a new one up to MAX_GAMES,
+// else in place of the least recent game
+function freeCell() {
+  let target = cells.find(c => !c.url);
+  if (!target && cells.length < MAX_GAMES && (layoutFor(String(cells.length + 1)))) {
+    growTo(cells.length + 1); target = cells.find(c => !c.url) || cells[cells.length - 1];
+  }
+  return target || leastRecent();
+}
+// Click a game: show it in the big window and (unless sound is false) give it the audio
+function openGame(g, { sound = true } = {}) {
   let target = cells.find(c => c.url && c.label === g.home);   // already showing: bring it up front
   if (!target) {
-    target = cells.find(c => !c.url);
-    if (!target && cells.length < MAX_GAMES) { growTo(cells.length + 1); target = cells[cells.length - 1]; }
-    if (!target) target = leastRecent();
-    target.fill = true; target.fillBtn.classList.add('on');
-    setLabel(target, g.home, g.status);
+    const big = bigCell();
+    target = freeCell();
+    setLabel(target, g.home);
+    target.game = g;
+    // Added without sound: goes in just after the big window instead of taking it over
+    target.lastUsed = !sound && big && big.url && big !== target ? big.lastUsed - 1 : Date.now();
     loadUrl(target, g.url);
   }
-  touch(target);
-  setMuted(target, false);
+  if (sound) { touch(target); setMuted(target, false); }
   arrange();
-  renderSidebar(sbGames);
+  renderDrawer();
 }
-$('sbBody').addEventListener('click', e => {
-  const card = e.target.closest('.g');
-  const g = card && sbGames.find(x => x.espnId === card.dataset.id);
-  if (g && g.url) openGame(g);
-});
-
+function openLink(url) {
+  const c = freeCell();
+  setLabel(c, '');
+  loadUrl(c, url);
+  touch(c);
+  setMuted(c, false);
+  arrange();
+}
 // When the grid is full, mark the game the next new pick would replace
 function showNextToReplace() {
   const full = cells.length >= MAX_GAMES && cells.every(c => c.url);
   const next = full ? leastRecent() : null;
-  cells.forEach(c => {
-    c.el.classList.toggle('next', c === next);
-    c.labelEl.title = c.labelEl.textContent + (c === next ? ' · next to be replaced' : '');
-  });
+  cells.forEach(c => c.el.classList.toggle('next', c === next));
 }
 
+// --- Score on each game -----------------------------------------------------
+// ESPN says "4:01 - 4th"; show it the way broadcasts do: "Q4 4:01"
+function fmtStatus(g) {
+  if (g.state === 'pre') return startTime(g);
+  const m = /^([\d:.]+) - (\d)(?:st|nd|rd|th)$/.exec(g.status || '');
+  if (m) return 'Q' + m[2] + ' ' + m[1];
+  const ot = /^([\d:.]+) - (\d*OT)$/.exec(g.status || '');
+  return ot ? ot[2] + ' ' + ot[1] : g.status;
+}
+function startTime(g) {
+  const d = new Date(g.start);
+  return isNaN(d) ? g.status : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+const color = v => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : '');
+function updateBug(c) {
+  const g = c.game;
+  const show = g && c.url && state.scoreBug !== 'off';
+  c.bugEl.hidden = !show;
+  if (!show) return;
+  const full = state.scoreBug === 'full', pre = g.state === 'pre';
+  const side = p => `<span class="tm">${full && color(g[p + 'Color']) ? `<i style="background:${color(g[p + 'Color'])}"></i>` : ''}
+    <span>${esc(g[p + 'Abbr'])}</span>${pre ? '' : `<b data-side="${p}">${esc(g[p + 'Score'])}</b>`}
+    ${full && g[p + 'Record'] ? `<small>${esc(g[p + 'Record'])}</small>` : ''}</span>`;
+  const spk = cells.length > 1 && !c.muted ? svg('quiet') : '';
+  c.bugEl.innerHTML = spk + side('away') + side('home') + '<span class="sep"></span>' +
+    `<span class="clk${g.state === 'in' ? ' live' : ''}">${g.state === 'in' ? '<i></i>' : ''}${esc(fmtStatus(g))}</span>`;
+}
+
+// --- Controls: show on activity, hide when still --------------------------
+let chromeTimer, overCapsule = false, hoverCell = null;
+function panelOpen() { return $('drawer').classList.contains('open') || $('sheet').classList.contains('open') || $('palette').classList.contains('open'); }
+function setChrome(on) {
+  if (document.body.classList.contains('chrome') === on) return;
+  document.body.classList.toggle('chrome', on);
+  window.mvEvents && window.mvEvents.chrome(on);
+  if (!on) setHover(null);
+}
+function activity() {
+  setChrome(true);
+  clearTimeout(chromeTimer);
+  chromeTimer = setTimeout(function hide() {
+    // Stay up while you're using them, or while there's nothing to watch
+    if (overCapsule || panelOpen() || !cells.some(c => c.url)) { chromeTimer = setTimeout(hide, 1000); return; }
+    setChrome(false);
+  }, (+state.hideAfter || 2) * 1000);
+}
+function setHover(c) {
+  if (hoverCell === c) return;
+  if (hoverCell) hoverCell.el.classList.remove('hover');
+  hoverCell = c;
+  if (c) c.el.classList.add('hover');
+}
+document.addEventListener('pointermove', e => {
+  activity();
+  if (e.clientX <= 2 && e.clientY > 40 && !panelOpen()) openDrawer(true);   // left edge: tonight's games
+});
+document.addEventListener('pointerdown', activity);
+$('capsule').addEventListener('pointerenter', () => { overCapsule = true; });
+$('capsule').addEventListener('pointerleave', () => { overCapsule = false; activity(); });
+// Pointer over a game page: the main process tells us (main.js)
+// x, y: the pointer in the window (main.js)
+function onPageActivity(a) {
+  if (a.kind === 'down') { closePanels(); activity(); return; }
+  activity();
+  if (typeof a.x !== 'number') return;
+  const c = cells.find(c => { const r = c.el.getBoundingClientRect();
+    return a.x >= r.left && a.x < r.right && a.y >= r.top && a.y < r.bottom; });
+  if (c) setHover(c);
+  // Push the pointer to the left edge of the window to bring up the scores
+  if (a.x <= 2 && a.y > 40 && !panelOpen()) openDrawer(true);
+}
+if (window.mvEvents) window.mvEvents.onActivity(onPageActivity);
+
+// The capsule acts on the game you're listening to, else the big window
+const target = () => cells.find(c => c.url && !c.muted) || bigCell();
+function showCapsule() {
+  const t = target(), st = t && t.url ? t.st : null, listening = cells.some(c => c.url && !c.muted);
+  $('cPlay').innerHTML = svg(st && !st.paused ? 'pause' : 'play');
+  $('cPlay').disabled = !st;
+  $('cSound').innerHTML = svg(listening ? 'sound' : 'muted');
+  $('cSound').classList.toggle('on', listening);
+  $('cSound').disabled = !(t && t.url);
+  $('vol').disabled = !st;
+  if (st && !volDragging) { $('vol').value = Math.round(st.volume * 100); }
+  $('vol').style.setProperty('--v', $('vol').value + '%');
+  const n = state.layout, L = layoutFor(n), g = viewFor(n) === 'gallery';
+  $('cOne').classList.toggle('sel', n === '1');
+  $('cSpot').classList.toggle('sel', !!L && n !== '1' && !g);
+  $('cEqual').classList.toggle('sel', !!L && n !== '1' && g);
+  $('cSpot').disabled = $('cEqual').disabled = !L || n === '1';
+  const b = bigCell();
+  $('caption').textContent = !b || !b.url ? '' : b.game ? `${b.game.awayName} at ${b.game.homeName}` : hostOf(b.url);
+  cells.forEach(c => {
+    const s = c.el.querySelector('.a-snd');
+    s.classList.toggle('on', !c.muted);
+    s.innerHTML = svg(c.muted ? 'quiet' : 'sound');
+    s.setAttribute('aria-label', c.muted ? 'Listen to this game' : 'Mute this game');
+  });
+}
+const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+
+let volDragging = false, volBusy = false;
+$('cPlay').onclick = () => { const t = target(); if (t) { t.autoplayUntil = 0; control(t, 'toggle'); } };   // you're in charge now
+$('cSound').onclick = () => {
+  const on = cells.filter(c => c.url && !c.muted);
+  if (on.length) on.forEach(c => setMuted(c, true));
+  else { const t = bigCell(); if (t && t.url) setMuted(t, false); }
+};
+$('vol').addEventListener('pointerdown', () => { volDragging = true; });
+$('vol').addEventListener('change', () => { volDragging = false; });
+$('vol').addEventListener('input', () => {
+  const t = target(), v = $('vol').value / 100;
+  $('vol').style.setProperty('--v', $('vol').value + '%');
+  if (!t) return;
+  if (v > 0 && t.muted) setMuted(t, false);   // turning it up means you want to hear it
+  if (volBusy) return;                         // one update in flight at a time
+  volBusy = true;
+  control(t, 'volume', v).finally(() => {
+    volBusy = false;
+    if (Math.abs($('vol').value / 100 - v) > 0.001) control(t, 'volume', $('vol').value / 100);
+  });
+});
+$('cOne').onclick = () => setLayout('1');
+$('cSpot').onclick = () => setViewNow('speaker');
+$('cEqual').onclick = () => setViewNow('gallery');
+$('cScores').onclick = () => openDrawer(!$('drawer').classList.contains('open'));
+$('cSettings').onclick = () => openSheet(true);
+
+// --- Panels ---------------------------------------------------------------
+function syncPanels() {
+  const sheet = $('sheet').classList.contains('open'), pal = $('palette').classList.contains('open');
+  document.body.classList.toggle('panel', panelOpen());
+  document.body.classList.toggle('dim', sheet || pal);
+  activity();
+}
+function openDrawer(on) {
+  if (on) { $('sheet').classList.remove('open'); $('palette').classList.remove('open'); }
+  $('drawer').classList.toggle('open', on);
+  syncPanels();
+}
+function openSheet(on) {
+  if (on) {
+    $('drawer').classList.remove('open'); $('palette').classList.remove('open');
+    $('shMain').hidden = false; $('shLink').hidden = true;
+    syncSheet();
+  }
+  $('sheet').classList.toggle('open', on);
+  syncPanels();
+}
+function openPalette(on) {
+  if (on) { $('drawer').classList.remove('open'); $('sheet').classList.remove('open'); }
+  $('palette').classList.toggle('open', on);
+  syncPanels();
+  if (on) { $('pInput').value = ''; pSel = 0; renderPalette(); setTimeout(() => $('pInput').focus(), 0); }
+  else $('pInput').blur();
+}
+function closePanels() {
+  if (!panelOpen()) return false;
+  ['drawer', 'sheet', 'palette'].forEach(id => $(id).classList.remove('open'));
+  syncPanels();
+  return true;
+}
+$('scrim').addEventListener('pointerdown', closePanels);
+$('shClose').onclick = $('shClose2').onclick = () => openSheet(false);
+
+function shortcut(key, meta, inField) {
+  const k = key.toLowerCase();
+  if (meta && k === 'k') { openPalette(!$('palette').classList.contains('open')); return true; }
+  if (meta && k === ',') { openSheet(!$('sheet').classList.contains('open')); return true; }
+  if (key === 'Escape') return closePanels();
+  if (meta || inField) return false;
+  if (k === 'g') { openDrawer(!$('drawer').classList.contains('open')); return true; }
+  if (k === 'm') { muteAll(); return true; }
+  if (key === ' ') { $('cPlay').click(); return true; }
+  return false;
+}
+window.addEventListener('keydown', e => {
+  const inField = /^(INPUT|TEXTAREA)$/.test(e.target.tagName);
+  activity();
+  if (shortcut(e.key, e.metaKey || e.ctrlKey, inField)) e.preventDefault();
+});
+// Keys pressed while a game page has the focus (main.js passes these on)
+if (window.mvEvents) window.mvEvents.onKey(k => shortcut(k.key, k.meta, false));
+function muteAll() { cells.forEach(c => { if (!c.muted) { c.muted = true; applyMute(c); updateBug(c); } }); showCapsule(); renderDrawer(); }
+
+// --- Scores drawer ----------------------------------------------------------
+let lastScores = {};     // espnId -> "away-home", to flash scores that change
+let showAllFinals = false;
+function teamRow(g, p, lose) {
+  const score = g.state === 'pre' ? '' : g[p + 'Score'];
+  return `<div class="t${lose ? ' lose' : ''}">
+    ${g[p + 'Logo'] ? `<img src="${esc(g[p + 'Logo'])}" alt="">` : ''}
+    <span class="ab">${esc(g[p + 'Abbr'])}</span><span class="rec">${esc(g[p + 'Record'])}</span>
+    <span class="sc" data-side="${p}">${esc(score)}</span></div>`;
+}
+function renderDrawer() {
+  const games = sbGames, body = $('drBody');
+  if (!games.length) return;
+  const open = new Set(cells.filter(c => c.url && c.label).map(c => c.label));
+  const audio = new Set(cells.filter(c => c.url && c.label && !c.muted).map(c => c.label));
+  let html = '';
+  for (const [st, title] of [['in', 'Live'], ['pre', 'Later'], ['post', 'Final']]) {
+    let list = games.filter(g => g.state === st);
+    if (!list.length) continue;
+    html += `<div class="sec">${title} · ${list.length}</div>`;
+    const more = st === 'post' && !showAllFinals && list.length > 3 ? list.length : 0;
+    if (more) list = list.slice(0, 2);
+    for (const g of list) {
+      const a = +g.awayScore, h = +g.homeScore, done = st === 'post';
+      const tag = audio.has(g.home) ? 'Listening' : open.has(g.home) ? 'On screen' : '';
+      html += `<button class="g ${st === 'in' ? 'live' : st}${audio.has(g.home) ? ' audio' : ''}" data-id="${esc(g.espnId)}"
+          title="Watch ${esc(g.awayName)} at ${esc(g.homeName)}">
+        ${teamRow(g, 'away', done && a < h)}${teamRow(g, 'home', done && h < a)}
+        <div class="st">${esc(st === 'in' ? fmtStatus(g) : st === 'pre' ? startTime(g) : g.status)}<em>${tag}</em></div></button>`;
+    }
+    if (more) html += `<button class="more" id="moreFinals">Show all ${more} finals</button>`;
+  }
+  body.innerHTML = html;
+  const mf = $('moreFinals');
+  if (mf) mf.onclick = () => { showAllFinals = true; renderDrawer(); };
+  if (games[0]) $('drDate').textContent = new Date(games[0].date + 'T12:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+}
+$('drBody').addEventListener('click', e => {
+  const card = e.target.closest('.g');
+  const g = card && sbGames.find(x => x.espnId === card.dataset.id);
+  if (g && g.url) openGame(g, { sound: !e.shiftKey });
+});
+
+// One refresh every 20 s feeds the drawer and the score on each game
 async function refreshScores() {
   const r = await window.mvGames({ all: true }).catch(() => null);   // all games, Final included
   if (!r || !r.games) {
-    if (!sbGames.length) $('sbBody').innerHTML = `<div class="sb-empty">${esc((r && r.error) || 'Scores unavailable')}</div>`;
+    if (!sbGames.length) $('drBody').innerHTML = `<div class="dr-empty">${esc((r && r.error) || 'Scores unavailable')}</div>`;
     return;
   }
-  cells.forEach(c => {   // keep cell labels (Q3 5:12, Final…) up to date
-    const g = c.label && r.games.find(g => g.home === c.label);
-    if (g) setLabel(c, c.label, g.status);
+  sbGames = r.games;
+  if (!sbGames.length) $('drBody').innerHTML = '<div class="dr-empty">No games tonight</div>';
+  const changed = {};
+  for (const g of sbGames) {
+    const now = g.awayScore + '-' + g.homeScore, before = lastScores[g.espnId];
+    if (before && before !== now) {
+      const [ba, bh] = before.split('-');
+      changed[g.espnId] = { away: ba !== g.awayScore, home: bh !== g.homeScore };
+    }
+    lastScores[g.espnId] = now;
+  }
+  cells.forEach(c => {
+    const g = c.label && sbGames.find(g => g.home === c.label);
+    if (g) { c.game = g; updateBug(c); }
   });
-  renderSidebar(r.games);
+  renderDrawer();
+  if (state.flash) {   // flash any score that changed since the last refresh
+    for (const [id, ch] of Object.entries(changed)) {
+      const card = $('drBody').querySelector(`.g[data-id="${CSS.escape(id)}"]`);
+      const c = cells.find(c => c.game && c.game.espnId === id);
+      for (const side of ['away', 'home']) {
+        if (!ch[side]) continue;
+        card && card.querySelector(`.sc[data-side="${side}"]`).classList.add('flash');
+        const b = c && c.bugEl.querySelector(`b[data-side="${side}"]`);
+        if (b) b.classList.add('flash');
+      }
+    }
+  }
+  showCapsule();
+  if ($('palette').classList.contains('open')) renderPalette();
 }
-setInterval(refreshScores, 20000);
-refreshScores();
 
-// Collapse / expand (remembered)
-function setSidebar(collapsed) {
-  state.sidebarCollapsed = collapsed;
-  $('sidebar').classList.toggle('collapsed', collapsed);
-  $('sbToggle').textContent = collapsed ? '»' : '«';
+// Today's games: one cell per live or upcoming game (games.js, config.json)
+async function loadGames() {
+  toast('Looking up games…');
+  const r = await window.mvGames();
+  if (r.error) { toast(r.error, 5000); return; }
+  if (!r.games.length) { toast('No live or upcoming games tonight'); return; }
+  const games = r.games.slice(0, 36);
+  if (games.length <= 4) state.layout = String(games.length);
+  else Object.assign(state, { layout: '' }, gridFor(games.length));
+  state.cells = games.map(g => ({ url: g.url, fill: state.fill, label: g.home }));
+  build();
+  games.forEach((g, i) => { cells[i].game = g; updateBug(cells[i]); });
+  renderDrawer();
+  const live = games.filter(g => g.state === 'in').length;
+  toast(games.length + ' game' + (games.length > 1 ? 's' : '') + (live ? ', ' + live + ' live' : ''));
+}
+
+// --- Settings sheet -------------------------------------------------------
+const LAYOUTS = [
+  ['1', 'One game', '1fr', '1fr', [['1', '1']]],
+  ['2s', '1 big + 1', '2fr 1fr', '1fr', [['1', '1'], ['2', '1']]],
+  ['3s', '1 big + 2', '2fr 1fr', '1fr 1fr', [['1', '1 / span 2'], ['2', '1'], ['2', '2']]],
+  ['4s', '1 big + 3', '3fr 1fr', '1fr 1fr 1fr', [['1', '1 / span 3'], ['2', '1'], ['2', '2'], ['2', '3']]],
+  ['2g', 'Side by side', '1fr 1fr', '1fr', [['1', '1'], ['2', '1']]],
+  ['3g', 'Equal 3', 'repeat(4, 1fr)', '1fr 1fr', [['1 / span 2', '1'], ['3 / span 2', '1'], ['2 / span 2', '2']]],
+  ['4g', 'Equal 2 × 2', '1fr 1fr', '1fr 1fr', [['1', '1'], ['2', '1'], ['1', '2'], ['2', '2']]],
+  ['grid', 'Grid', 'repeat(3, 1fr)', '1fr 1fr', [['1', '1'], ['2', '1'], ['3', '1'], ['1', '2'], ['2', '2'], ['3', '2']]],
+];
+$('lays').innerHTML = LAYOUTS.map(([v, name, cols, rows, slots]) =>
+  `<button class="lay" data-v="${v}" aria-label="${name}"><span class="pic${v[1] === 'g' || v === 'grid' ? ' eq' : ''}" style="grid-template-columns:${cols};grid-template-rows:${rows}">${
+    slots.map(([c, r]) => `<span style="grid-column:${c};grid-row:${r}"></span>`).join('')}</span><em>${name}</em></button>`).join('');
+$('lays').addEventListener('click', e => { const b = e.target.closest('.lay'); if (b) setLayout(b.dataset.v); });
+
+let adblock = { enabled: false, available: false, blocked: 0 };
+function currentLayout() {
+  const n = state.layout;
+  if (!layoutFor(n)) return 'grid';
+  return n === '1' ? '1' : n + (viewFor(n) === 'gallery' ? 'g' : 's');
+}
+function syncSheet() {
+  const cur = currentLayout();
+  document.querySelectorAll('.lay').forEach(b => b.classList.toggle('sel', b.dataset.v === cur));
+  $('gridRow').hidden = cur !== 'grid';
+  $('cols').value = state.cols; $('rows').value = state.rows;
+  const vals = { ...state, adblock: adblock.enabled, includeFinished: config.includeFinished };
+  document.querySelectorAll('.sw').forEach(s => s.setAttribute('aria-checked', String(!!vals[s.dataset.k])));
+  document.querySelector('.sw[data-k="adblock"]').disabled = !adblock.available;
+  document.querySelectorAll('.tseg').forEach(t => t.querySelectorAll('button').forEach(b =>
+    b.classList.toggle('sel', String(state[t.dataset.k]) === b.dataset.v)));
+  $('adSub').textContent = !adblock.available ? "Couldn't load the filter lists (offline?). Restart to retry."
+    : adblock.enabled && adblock.blocked ? adblock.blocked.toLocaleString() + ' ads and trackers blocked'
+    : 'Ads and trackers; lists refresh weekly';
+  $('linkName').textContent = config.gameUrl === LEAGUE_PASS ? 'League Pass' : hostOf(config.gameUrl) || 'Not set';
+}
+document.querySelectorAll('.sw').forEach(s => s.onclick = async () => {
+  const k = s.dataset.k, on = s.getAttribute('aria-checked') !== 'true';
+  if (k === 'adblock') {
+    await window.mvAdblock.set(on);
+    adblock.enabled = on;
+    // Skip the cache: files saved while blocking was off would otherwise slip through
+    cells.forEach(c => { if (c.url) c.wv.reloadIgnoringCache(); });
+  } else if (k === 'includeFinished') {
+    const r = await window.mvSettings.set({ gameUrl: config.gameUrl, includeFinished: on });
+    if (r.error) { toast(r.error, 5000); return; }
+    config = r.saved;
+  } else {
+    state[k] = on;
+    if (k === 'fill') cells.forEach(c => { c.fill = on; applyFill(c); });
+    if (k === 'exclusive' && on) {   // keep only the big window's sound, or the first one playing
+      const keep = cells.find(c => !c.muted && c === bigCell()) || cells.find(c => !c.muted);
+      if (keep) setMuted(keep, false);
+    }
+    save();
+  }
+  syncSheet();
+});
+document.querySelectorAll('.tseg').forEach(t => t.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  state[t.dataset.k] = t.dataset.k === 'hideAfter' ? +b.dataset.v : b.dataset.v;
   save();
-}
-$('sbToggle').onclick = () => setSidebar(!state.sidebarCollapsed);
-$('sbTab').onclick = () => setSidebar(false);
-setSidebar(!!state.sidebarCollapsed);
+  syncSheet();
+  cells.forEach(updateBug);
+}));
+$('openAll').onclick = () => { openSheet(false); loadGames().catch(e => toast(String(e), 5000)); };
 
-// --- Settings dialog (reads and writes config.json through the main process) ---
+// "Where games open": reads and writes config.json through the main process
 const LEAGUE_PASS = 'https://www.nba.com/game/{awayCode}-vs-{homeCode}';
 function previewUrl() {
   const t = $('setUrl').value.trim(), g = sbGames.find(x => x.state === 'in') || sbGames[0];
   if (!t) return '';
-  if (!g) return 'Example appears once today\'s games have loaded';
+  if (!g) return 'Example appears once tonight\'s games have loaded';
   return 'e.g. ' + t.replace(/\{(\w+)\}/g, (m, k) => (k in g ? encodeURIComponent(g[k]) : m));
 }
 function setMsg(text, err) { $('setMsg').textContent = text; $('setMsg').classList.toggle('err', !!err); }
-async function openSettings() {
-  setMsg('');
+async function loadConfig() {
   const r = await window.mvSettings.get();
-  if (r.error) setMsg(r.error, true);
-  $('setUrl').value = r.gameUrl || '';
-  $('setFinished').checked = !!r.includeFinished;
+  if (r.error) { setMsg(r.error, true); return r; }
+  config = { gameUrl: r.gameUrl, includeFinished: !!r.includeFinished };
   $('setFile').textContent = r.file ? 'Saved in ' + r.file : '';
-  $('setPreview').textContent = previewUrl();
-  $('settings').classList.add('open');
-  $('setUrl').focus();
+  syncSheet();
+  return r;
 }
-function closeSettings() { $('settings').classList.remove('open'); }
-$('openSettings').onclick = () => openSettings().catch(e => setMsg(String(e), true));
-$('setCancel').onclick = closeSettings;
-$('settings').addEventListener('mousedown', e => { if (e.target === $('settings')) closeSettings(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('settings').classList.contains('open')) closeSettings(); });
+$('toLink').onclick = async () => {
+  setMsg('');
+  await loadConfig();
+  $('setUrl').value = config.gameUrl || '';
+  $('setPreview').textContent = previewUrl();
+  $('shMain').hidden = true; $('shLink').hidden = false;
+  $('setUrl').focus();
+};
+$('shBack').onclick = () => { $('shMain').hidden = false; $('shLink').hidden = true; };
 $('setUrl').addEventListener('input', () => { $('setPreview').textContent = previewUrl(); setMsg(''); });
 $('setDefault').onclick = () => { $('setUrl').value = LEAGUE_PASS; $('setPreview').textContent = previewUrl(); };
 document.querySelectorAll('.chip').forEach(ch => ch.onclick = () => {   // insert at the cursor
@@ -656,40 +1079,105 @@ document.querySelectorAll('.chip').forEach(ch => ch.onclick = () => {   // inser
   $('setPreview').textContent = previewUrl();
 });
 $('setSave').onclick = async () => {
-  const r = await window.mvSettings.set({ gameUrl: $('setUrl').value, includeFinished: $('setFinished').checked });
+  const r = await window.mvSettings.set({ gameUrl: $('setUrl').value, includeFinished: config.includeFinished });
   if (r.error) { setMsg(r.error, true); return; }
+  config = r.saved;
   setMsg('Saved');
-  await refreshScores();   // new links for the sidebar right away
-  setTimeout(closeSettings, 500);
+  syncSheet();
+  await refreshScores();   // new links for the drawer right away
 };
+
+// --- Quick jump (⌘K) ----------------------------------------------------------
+let pSel = 0, pItems = [];
+function renderPalette() {
+  const q = $('pInput').value.trim().toLowerCase();
+  const words = q.split(/\s+/).filter(Boolean);
+  const hit = text => words.every(w => text.toLowerCase().includes(w));
+  const open = g => cells.find(c => c.url && c.label === g.home);
+  const games = sbGames.filter(g => g.state !== 'post' || q)
+    .filter(g => !q || hit([g.awayAbbr, g.homeAbbr, g.awayName, g.homeName, g.away, g.home].join(' ')))
+    .slice(0, 5);
+  const items = games.map(g => ({
+    sec: 'Games', game: g, title: `${g.awayName} at ${g.homeName}`,
+    meta: g.state === 'pre' ? startTime(g) : `${g.awayScore} – ${g.homeScore} · ${fmtStatus(g)}`,
+    hint: open(g) ? (open(g).muted ? 'On screen' : 'Listening') : g.state === 'pre' ? 'Later' : g.state === 'post' ? 'Final' : '',
+    live: g.state === 'in', run: shift => openGame(g, { sound: !shift }),
+  }));
+  const top = games.length === 1 && open(games[0]);
+  const A = (title, icon, key, run) => ({ sec: 'Actions', title, icon, key, run });
+  const actions = [];
+  if (top) {
+    const n = games[0].homeName;
+    actions.push(A(`Make the ${n} game the big window`, 'expand', '', () => makeBig(top)));
+    actions.push(A(top.muted ? `Listen to the ${n} game` : `Mute the ${n} game`, 'quiet', '', () => setMuted(top, !top.muted)));
+    actions.push(A(`Close the ${n} game`, 'close', '', () => closeCell(top)));
+  }
+  if (/^\S+\.\S+$/.test(q) || /^https?:\/\//.test(q)) actions.unshift(A('Open link ' + $('pInput').value.trim(), 'link', '', () => openLink($('pInput').value.trim())));
+  actions.push(
+    A("Tonight's games", 'list', 'G', () => openDrawer(true)),
+    A('Settings', 'sliders', '⌘ ,', () => openSheet(true)),
+    A('Mute all', 'muted', 'M', muteAll),
+    ...LAYOUTS.map(([v, name]) => A('Layout: ' + name, v === '1' ? 'one' : v === 'grid' ? 'grid' : v[1] === 'g' ? 'equal' : 'spot', '', () => setLayout(v))),
+    A("Open all tonight's games", 'list', '', () => loadGames().catch(e => toast(String(e), 5000))),
+    A('Reload the big window', 'reload', '', () => { const b = bigCell(); if (b && b.url) b.wv.reload(); }),
+    A(state.fill ? 'Turn off Fill the window' : 'Fill the window', 'fill', '', () => document.querySelector('.sw[data-k="fill"]').click()),
+    A(adblock.enabled ? 'Turn off ad blocking' : 'Block ads', 'shield', '', () => document.querySelector('.sw[data-k="adblock"]').click()),
+  );
+  pItems = items.concat(actions.filter(a => !q || a.icon === 'link' || hit(a.title)).slice(0, q ? 8 : 4));
+  pSel = Math.min(pSel, Math.max(0, pItems.length - 1));
+  let html = '', sec = '';
+  pItems.forEach((it, i) => {
+    if (it.sec !== sec) { sec = it.sec; html += `<div class="sec">${sec}</div>`; }
+    html += it.game
+      ? `<button class="it${i === pSel ? ' sel' : ''}" data-i="${i}" role="option"><span class="dot${it.live ? ' live' : ''}"></span><b>${esc(it.title)}</b><span class="meta">${esc(it.meta)}</span><span class="hint">${esc(it.hint)}</span></button>`
+      : `<button class="it${i === pSel ? ' sel' : ''}" data-i="${i}" role="option">${svg(it.icon)}<span>${esc(it.title)}</span>${it.key ? `<span class="hint kc">${esc(it.key)}</span>` : ''}</button>`;
+  });
+  $('pList').innerHTML = html || '<div class="p-none">Nothing matches. Try a team, a layout or a setting.</div>';
+  const sel = $('pList').querySelector('.it.sel');
+  if (sel) sel.scrollIntoView({ block: 'nearest' });
+}
+function runItem(i, shift) {
+  const it = pItems[i];
+  if (!it) return;
+  openPalette(false);
+  it.run(shift);
+}
+$('pInput').addEventListener('input', () => { pSel = 0; renderPalette(); });
+$('pInput').addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown') { pSel = Math.min(pItems.length - 1, pSel + 1); renderPalette(); e.preventDefault(); }
+  else if (e.key === 'ArrowUp') { pSel = Math.max(0, pSel - 1); renderPalette(); e.preventDefault(); }
+  else if (e.key === 'Enter') { runItem(pSel, e.shiftKey); e.preventDefault(); }
+});
+$('pList').addEventListener('click', e => { const b = e.target.closest('.it'); if (b) runItem(+b.dataset.i, e.shiftKey); });
+$('pList').addEventListener('pointermove', e => {
+  const b = e.target.closest('.it');
+  if (b && +b.dataset.i !== pSel) { pSel = +b.dataset.i; $('pList').querySelectorAll('.it').forEach(x => x.classList.toggle('sel', x === b)); }
+});
+
+// --- Start ----------------------------------------------------------------
+// Each launch starts fresh with one empty cell: pick games from the drawer.
+// Turn on "Open tonight's games at launch" to load them all instead.
+if (state.autoGames !== true) { state.layout = '1'; state.cells = []; }
+build();
+setInterval(refreshScores, 20000);
+refreshScores();
+loadConfig().catch(() => {});
 
 // Ad blocker (runs in the main process; see adblock.js)
 (async () => {
-  const box = $('adblock'), count = $('adcount');
-  const show = n => { count.textContent = box.checked && n ? n.toLocaleString() + ' blocked' : ''; };
   const st = await window.mvAdblock.get();
-  box.checked = st.enabled;
-  if (!st.available) { box.disabled = true; box.parentElement.title = 'Ad blocker could not load its filter lists (offline?). Restart to retry.'; }
-  let last = st.blocked;
-  show(last);
-  window.mvAdblock.onCount(n => { last = n; show(n); });
-  box.onchange = async () => {
-    await window.mvAdblock.set(box.checked);
-    show(last);
-    // Skip the cache: files saved while blocking was off would otherwise slip through
-    cells.forEach(c => { if (c.url) c.wv.reloadIgnoringCache(); });
-  };
+  adblock = { enabled: st.enabled, available: st.available, blocked: st.blocked };
+  syncSheet();
+  window.mvAdblock.onCount(n => { adblock.blocked = n; if ($('sheet').classList.contains('open')) syncSheet(); });
 })();
 
-// Load today's games when the app starts (toggle: "On start", on by default)
-$('autoGames').checked = state.autoGames === true;
-$('autoGames').onchange = () => { state.autoGames = $('autoGames').checked; save(); };
-if (state.autoGames === true) loadGames().catch(e => { $('gamesMsg').textContent = String(e); });
+if (state.autoGames === true) loadGames().catch(e => toast(String(e), 5000));
+activity();
 
 // Players often swap videos (an ad ends, a stream reloads), so keep Fill current
 setInterval(() => cells.forEach(c => {
   if (c.fill) applyFill(c);
-  if (c.url) control(c, Date.now() < c.autoplayUntil ? 'play' : 'state');   // and keep the bar in step
+  if (c.url) control(c, Date.now() < c.autoplayUntil ? 'play' : 'state');   // and keep the controls in step
 }), 4000);
 </script>
 </body>

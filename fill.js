@@ -34,11 +34,12 @@ const UNMARK = `document.querySelectorAll('[data-mv],[data-mv-anc],[data-mv-ctl]
     if (e.hasAttribute('data-mv-ctl')) { e.controls = false; e.removeAttribute('data-mv-ctl'); }
     e.removeAttribute('data-mv'); e.removeAttribute('data-mv-anc'); });`;
 
-// Shows the browser's own player controls (play, volume, seek) on the
-// filled video, since Fill hides the site's controls
+// Fill hides the site's controls; Clutch's own control bar takes over (play,
+// sound, volume), so keep the browser's built-in controls off the video too.
+// Also turns off ones an older version switched on.
 const SHOW_CONTROLS = `(() => {
   const v = document.querySelector('video[data-mv]');
-  if (v && !v.controls) { v.controls = true; v.setAttribute('data-mv-ctl', '1'); }
+  if (v && v.hasAttribute('data-mv-ctl')) { v.controls = false; v.removeAttribute('data-mv-ctl'); }
   return !!v;
 })()`;
 

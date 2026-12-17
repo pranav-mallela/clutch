@@ -34,46 +34,55 @@ To run without installing: `npm start`.
 
 ## First run
 
-1. Click a game in the sidebar. It opens and plays with its audio on.
-2. The first time, sign in to your streaming service (League Pass by default) inside the cell.
+1. Press **G** (or click **Tonight's games**) and pick a game. It opens and plays with its sound on.
+2. The first time, sign in to your streaming service (League Pass by default) inside the game.
    Clutch remembers sign-ins between runs.
 
 ## Using it
 
+Nothing is on screen but the game. Move the pointer and a control bar fades in at the bottom;
+it fades out again when you stop (after 2 seconds, or what you set in Settings).
+
+**Control bar**
+- Play/pause, sound on/off and volume act on the game you're listening to (or the big window).
+- The three view buttons: one game, one big window plus small ones, or equal tiles.
+- The list button opens tonight's games; the sliders button opens Settings.
+
 **Picking games**
-- Each launch starts with one empty cell. Click games in the sidebar to show them, up to 4.
-- The game you click gets the audio (🔊) and becomes the most recent.
-- Cells are placed by recency: the most recent game is in the big window, the rest follow in order.
-  Clicking a game that's already showing brings it up to the big window.
-- With 4 showing, a new game removes the least recent one, which is marked "next out".
+- Tonight's games open in a drawer over the game: press **G**, click the list button, or push
+  the pointer against the left edge of the window. Click a game to watch and hear it;
+  Shift-click adds it without sound.
+- Up to 4 games show at once. The game you pick last goes in the big window. With 4 showing, a new
+  pick replaces the least recent one, marked **Replaced next**.
+- Hover over a game for three buttons: make it the big window, listen to it, close it.
+- The game you're hearing has an orange ring. Each game shows its score and clock in the corner.
+- To watch any other video page, paste its link into the empty screen or into Quick jump.
 
-**Views**
-- Each display size (2, 3 or 4 games) has its own view, remembered separately:
-  **1 big** (one big window plus small ones) or **Equal** (equal tiles, like a video call's gallery).
-  Pick it in the Layout menu, or flip the current size with the "▣ 1 big / ▦ Equal" button.
-- Moving cells, changing the view, the Layout menu and Columns/Rows never reload a game.
+**Quick jump (⌘K)**
+- Type a team, a layout or a setting and press Enter. Shift-Enter adds a game without sound.
+- It also opens links, mutes everything, reloads the big window and switches Fill or ad blocking.
 
-**Sidebar**
-- All of today's games with live scores, refreshed every 20 seconds. Changed scores flash.
-- « collapses it to a thin tab.
+**Keys:** G tonight's games · ⌘K quick jump · ⌘, settings · M mute all · Space play/pause · Esc close.
+G, M and Space work when Clutch's own window has the focus (click a black edge or a panel);
+⌘K, ⌘, and Esc work everywhere, even while a game page has the focus.
 
-**Each cell's bar**
-- 🔊 audio on/off ("One audio at a time" mutes the others for you).
-- ▶/⏸ and the volume slider control the cell's video, even inside embedded players.
-- **Fill** makes the video fill the cell and hides the page around it (turn it off if a site looks wrong).
-- You can also paste any video page link into a cell's bar and press Enter.
-
-**Toolbar**
-- **Today's games** opens one cell per live or upcoming game. Tick **On start** to do this at every launch.
-- **Block ads** blocks ad and tracker requests and hides ad slots (filter lists refresh weekly).
-- **⚙ Settings**: the game link and options (see below).
-- Ctrl+H (Cmd+H) hides the toolbar; **Hide cell bars** hides the cell bars.
+Moving games, changing the view or layout never reloads a game.
 
 ## Settings
 
-Open **⚙ Settings** in the toolbar to choose where each game's link goes. The default,
-`https://www.nba.com/game/{awayCode}-vs-{homeCode}`, opens nba.com, where you press
-Watch (League Pass) on the game. Click a placeholder to insert it:
+Press **⌘,** or click the sliders button. Changes apply right away.
+
+- **Layout:** one game, 1 big + 1/2/3, side by side, equal 3, equal 2 × 2, or a grid
+  of any columns × rows. Each number of games remembers its own view.
+- **Sound:** one game at a time; sound follows the big window.
+- **On screen:** the score (off, compact or full with team colors and records), how soon the
+  controls hide, and whether scores flash when they change.
+- **Video:** **Fill the window** crops the site around the video (turn it off if a site looks
+  wrong); **Block ads** blocks ad and tracker requests (filter lists refresh weekly).
+- **Games:** open all of tonight's games at launch, include finished ones, or open them all now.
+- **Where games open:** the link each game opens. The default,
+  `https://www.nba.com/game/{awayCode}-vs-{homeCode}`, opens nba.com, where you press
+  Watch (League Pass) on the game. Click a placeholder to insert it:
 
 | Placeholder | Example |
 |---|---|
