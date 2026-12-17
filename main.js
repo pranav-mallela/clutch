@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, webContents, screen } = require('electron')
 const path = require('path');
 const { fill, control } = require('./fill');
 const adblock = require('./adblock');
+const remote = require('./remote');
 const { todaysGames, getSettings, writeConfig } = require('./games');
 
 // The app is called Clutch. Keep using the data folder from when it was "multiview",
@@ -31,6 +32,7 @@ function createWindow() {
   });
   win.loadFile('index.html');
   if (process.platform === 'darwin') win.setWindowButtonVisibility(false);   // shown with the controls
+  return win;
 }
 
 // Cells are separate pages, so the grid page never sees the pointer or keys while
@@ -100,7 +102,8 @@ app.whenReady().then(async () => {
     try { app.dock.setIcon(path.join(__dirname, 'build', 'icon.png')); } catch {}
   }
   await adblock.init('persist:multiview');   // same session the cells use
-  createWindow();
+  const win = createWindow();
+  remote.init(win.webContents);              // phone remote (see remote.js)
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

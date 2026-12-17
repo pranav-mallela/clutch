@@ -17,3 +17,12 @@ window.mvSettings = {
   get: () => ipcRenderer.invoke('mv-settings-get'),
   set: updates => ipcRenderer.invoke('mv-settings-set', updates),
 };
+window.mvRemote = {
+  publish: state => ipcRenderer.send('mv-remote-state', state),   // what the phone shows
+  onCommand: fn => ipcRenderer.on('mv-remote-cmd', (e, cmd) => fn(cmd)),
+  onInfo: fn => ipcRenderer.on('mv-remote-info', (e, info) => fn(info)),
+  info: () => ipcRenderer.invoke('mv-remote-info'),
+  set: on => ipcRenderer.invoke('mv-remote-set', on),
+  newCode: () => ipcRenderer.invoke('mv-remote-newcode'),
+  forget: () => ipcRenderer.invoke('mv-remote-forget'),
+};

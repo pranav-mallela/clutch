@@ -94,6 +94,30 @@ Press **⌘,** or click the sliders button. Changes apply right away.
 Settings are saved in `config.json` in the app's folder (created from `config.example.json`
 the first time). Game data comes from ESPN's public scoreboard.
 
+Games are listed live first, then later, then final, with the latest start time first in each group.
+
+## Phone remote
+
+Pick games and switch the sound from your iPhone (or any phone) on the same Wi-Fi.
+
+1. In Clutch, open Settings (⌘,) and find **Phone remote**. It shows a QR code, an address
+   and a 6-digit code.
+2. Scan the QR code with your iPhone's camera and open the link. It pairs by itself.
+   Or open the address in Safari and type the code.
+3. In Safari, tap Share, then **Add to Home Screen**. The remote then opens full screen like an app.
+
+On the remote:
+- **On your Mac** mirrors what's on screen. The orange ring is the game you're hearing.
+  Tap a tile to hear it and make it big; press and hold to close it.
+- **1 big / Equal** changes the view for the number of games showing; **Mute** silences everything.
+- Tap any game in the list to watch it on your Mac with its sound.
+
+Each code works once. **New code** makes another, and **Unpair all** signs every phone out.
+A paired phone can only do what Clutch's own controls do (open one of tonight's games, listen,
+close, change the view or layout, mute); it can't open other web addresses. Turn **Remote
+control** off to stop Clutch listening on the network. The remote uses port 8787; if macOS asks
+whether Clutch may accept incoming connections, allow it.
+
 ## Troubleshooting
 
 - **Black video on a paid service:** some services block playback in apps like this one

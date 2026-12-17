@@ -80,7 +80,8 @@ async function todaysGames({ all = false } = {}) {
     };
   })
     .filter(g => all || cfg.includeFinished || g.state !== 'post')
-    .sort((a, b) => order[a.state] - order[b.state] || a.start.localeCompare(b.start));
+    // Live first, then later, then final; within each, the latest start time first
+    .sort((a, b) => order[a.state] - order[b.state] || b.start.localeCompare(a.start));
   for (const g of games) g.url = buildUrl(cfg.gameUrl, g);
   return games;
 }

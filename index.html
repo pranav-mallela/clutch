@@ -166,6 +166,14 @@
   .lay.sel .pic { box-shadow: 0 0 0 2px var(--accent); }
   .lay.sel em { color: var(--text); }
   .grp { background: rgba(255,255,255,.06); border-radius: 12px; overflow: hidden; }
+  /* Phone remote pairing */
+  .rm-pair { display: flex; gap: 14px; align-items: center; padding: 12px 14px; border-top: 1px solid rgba(255,255,255,.07); }
+  .rm-pair img { width: 112px; height: 112px; border-radius: 10px; background: #fff; padding: 6px; flex: none; }
+  .rm-step { font-size: 12px; color: var(--faint); }
+  .rm-url { font: 12px ui-monospace, Menlo, monospace; color: var(--text); margin: 2px 0 6px; word-break: break-all; user-select: text; }
+  .rm-code { font-size: 26px; font-weight: 700; letter-spacing: 4px; font-variant-numeric: tabular-nums; color: var(--accent); margin-top: 2px; }
+  .rm-link { border: 0; background: transparent; color: var(--accent); font-size: 13px; padding: 4px 0; cursor: pointer; }
+  .rm-err { color: #ff6b6b; font-size: 12px; padding: 0 14px 10px; }
   .ln { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 14px; width: 100%;
     border: 0; background: transparent; text-align: left; }
   .ln + .ln { border-top: 1px solid rgba(255,255,255,.07); }
@@ -294,6 +302,20 @@
       <button class="ln" id="openAll"><span>Open all tonight's games</span><span class="val" id="openAllMsg"></span></button>
       <button class="ln" id="toLink"><span>Where games open</span><span class="val" id="linkName"></span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
     </div>
+    <div class="sec">Phone remote</div>
+    <div class="grp">
+      <div class="ln"><span>Remote control<small>Pick games and switch the sound from your phone, on the same Wi-Fi</small></span><button class="sw" role="switch" data-k="remote" aria-label="Remote control"></button></div>
+      <div class="rm-pair" id="rmPair" hidden>
+        <img id="rmQr" alt="Code to scan with your phone">
+        <div><div class="rm-step">Scan with your iPhone camera, or open</div>
+          <div class="rm-url" id="rmUrl"></div>
+          <div class="rm-step">and enter</div>
+          <div class="rm-code" id="rmCode"></div>
+          <button class="rm-link" id="rmNew">New code</button></div>
+      </div>
+      <div class="rm-err" id="rmErr" hidden></div>
+      <div class="ln" id="rmDevRow" hidden><span id="rmDevices"></span><button class="rm-link" id="rmForget">Unpair all</button></div>
+    </div>
   </div>
   <div id="shLink" hidden>
     <div class="sh-head"><button class="back" id="shBack"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>Settings</button><button class="x" id="shClose2" aria-label="Close settings"></button></div>
@@ -356,6 +378,8 @@ if (!state || !state.cells) state = { cols: 2, rows: 2, cells: [] };
 // Settings kept with the layout (older saves won't have them)
 state = { exclusive: true, followBig: true, scoreBug: 'compact', hideAfter: 2, flash: true, fill: true, ...state };
 let cells = [];          // { el, wv, muted, url, label, game, ... }
+let remoteInfo = { enabled: false };   // phone remote status (remote.js)
+let pubTimer = null;                   // batches state updates to the phone
 const MAX_GAMES = 4;     // games shown at most; past this, a new pick replaces the least recent
 let sbGames = [];        // tonight's games, from the last score refresh
 let config = { gameUrl: '', includeFinished: false };   // config.json, via the main process
@@ -557,6 +581,7 @@ function arrange() {
   cells.forEach(updateBug);
   showCapsule();
   syncSheet();
+  publishState();
 }
 function touch(c) { c.lastUsed = Date.now(); }
 
@@ -887,6 +912,7 @@ function teamRow(g, p, lose) {
     <span class="sc" data-side="${p}">${esc(score)}</span></div>`;
 }
 function renderDrawer() {
+  publishState();
   const games = sbGames, body = $('drBody');
   if (!games.length) return;
   const open = new Set(cells.filter(c => c.url && c.label).map(c => c.label));
@@ -1002,7 +1028,7 @@ function syncSheet() {
   document.querySelectorAll('.lay').forEach(b => b.classList.toggle('sel', b.dataset.v === cur));
   $('gridRow').hidden = cur !== 'grid';
   $('cols').value = state.cols; $('rows').value = state.rows;
-  const vals = { ...state, adblock: adblock.enabled, includeFinished: config.includeFinished };
+  const vals = { ...state, adblock: adblock.enabled, includeFinished: config.includeFinished, remote: remoteInfo.enabled };
   document.querySelectorAll('.sw').forEach(s => s.setAttribute('aria-checked', String(!!vals[s.dataset.k])));
   document.querySelector('.sw[data-k="adblock"]').disabled = !adblock.available;
   document.querySelectorAll('.tseg').forEach(t => t.querySelectorAll('button').forEach(b =>
@@ -1014,7 +1040,9 @@ function syncSheet() {
 }
 document.querySelectorAll('.sw').forEach(s => s.onclick = async () => {
   const k = s.dataset.k, on = s.getAttribute('aria-checked') !== 'true';
-  if (k === 'adblock') {
+  if (k === 'remote') {
+    renderRemote(await window.mvRemote.set(on));
+  } else if (k === 'adblock') {
     await window.mvAdblock.set(on);
     adblock.enabled = on;
     // Skip the cache: files saved while blocking was off would otherwise slip through
@@ -1043,6 +1071,71 @@ document.querySelectorAll('.tseg').forEach(t => t.addEventListener('click', e =>
   cells.forEach(updateBug);
 }));
 $('openAll').onclick = () => { openSheet(false); loadGames().catch(e => toast(String(e), 5000)); };
+
+// --- Phone remote (remote.js) ------------------------------------------------
+// The phone shows what's on screen and tonight's games, and sends back the same
+// actions as the Mac's own controls.
+function publishState() {
+  if (!window.mvRemote || pubTimer) return;
+  pubTimer = setTimeout(() => {
+    pubTimer = null;
+    const n = state.layout, L = layoutFor(n);
+    const pick = g => g && {
+      espnId: g.espnId, state: g.state,
+      status: g.state === 'in' ? fmtStatus(g) : g.state === 'pre' ? startTime(g) : g.status,
+      home: g.home, away: g.away, homeName: g.homeName, awayName: g.awayName,
+      homeAbbr: g.homeAbbr, awayAbbr: g.awayAbbr, homeScore: g.homeScore, awayScore: g.awayScore,
+      homeLogo: g.homeLogo, awayLogo: g.awayLogo, homeRecord: g.homeRecord, awayRecord: g.awayRecord,
+    };
+    window.mvRemote.publish({
+      games: sbGames.map(pick),
+      cells: ordered().map(c => ({ game: c.url ? pick(c.game) || null : null, loaded: !!c.url, audio: !!c.url && !c.muted })),
+      layout: n, view: L && n !== '1' ? viewFor(n) : null,
+      grid: L ? { cols: L.cols, rows: L.rows, slots: L.slots } : null,
+      maxGames: MAX_GAMES,
+    });
+  }, 120);
+}
+if (window.mvRemote) window.mvRemote.onCommand(cmd => {
+  const cellOf = id => cells.find(c => c.url && c.game && c.game.espnId === id);
+  if (cmd.action === 'open') {
+    const g = sbGames.find(x => x.espnId === cmd.espnId);
+    if (g && g.url) openGame(g);
+  } else if (cmd.action === 'listen') {   // tap a game on screen: make it big and hear it
+    const c = cellOf(cmd.espnId);
+    if (c) { touch(c); setMuted(c, false); arrange(); }
+  } else if (cmd.action === 'close') {
+    const c = cellOf(cmd.espnId);
+    if (c) closeCell(c);
+  } else if (cmd.action === 'view') setViewNow(cmd.view);
+  else if (cmd.action === 'layout') setLayout(cmd.layout);
+  else if (cmd.action === 'muteAll') muteAll();
+  showCapsule();
+  renderDrawer();
+});
+
+function renderRemote(info) {
+  remoteInfo = info || remoteInfo;
+  const on = remoteInfo.enabled && remoteInfo.running;
+  $('rmPair').hidden = !on;
+  if (on) {
+    $('rmQr').src = remoteInfo.qr || '';
+    $('rmUrl').textContent = (remoteInfo.pairUrl || '').replace(/\/\?code=.*$/, '');
+    $('rmCode').textContent = remoteInfo.code;
+  }
+  $('rmErr').hidden = !remoteInfo.error;
+  $('rmErr').textContent = remoteInfo.error ? "Couldn't start the remote: " + remoteInfo.error : '';
+  const n = (remoteInfo.devices || []).length;
+  $('rmDevRow').hidden = !n;
+  $('rmDevices').textContent = n === 1 ? '1 phone paired' : n + ' phones paired';
+  syncSheet();
+}
+if (window.mvRemote) {
+  window.mvRemote.info().then(renderRemote);
+  window.mvRemote.onInfo(renderRemote);
+  $('rmNew').onclick = async () => renderRemote(await window.mvRemote.newCode());
+  $('rmForget').onclick = async () => renderRemote(await window.mvRemote.forget());
+}
 
 // "Where games open": reads and writes config.json through the main process
 const LEAGUE_PASS = 'https://www.nba.com/game/{awayCode}-vs-{homeCode}';

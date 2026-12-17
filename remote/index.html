@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Clutch">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>Clutch</title>
+<style>
+  /* Same look as Clutch on the Mac: black, glass cards, orange for what you hear */
+  :root { --accent: #ff9f0a; --text: #f5f5f7; --dim: #aeaeb2; --faint: #8e8e93; --live: #ff6b6b;
+    --card: rgba(255,255,255,.07); --line: rgba(255,255,255,.09); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: #000; color: var(--text); min-height: 100%;
+    font: 15px -apple-system, "SF Pro Text", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  body { padding: calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 24px); }
+  button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+  [hidden] { display: none !important; }
+
+  /* Pairing */
+  #pair { min-height: 80vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .logo { width: 76px; height: 76px; border-radius: 18px; }
+  #pair h1 { font-size: 24px; font-weight: 600; margin: 16px 0 6px; }
+  #pair p { color: var(--dim); margin: 0; line-height: 1.45; max-width: 300px; }
+  .digits { display: flex; gap: 8px; margin: 26px 0 8px; position: relative; }
+  .digits span { width: 42px; height: 54px; border-radius: 11px; background: #1c1c1e; font-size: 26px; font-weight: 600;
+    display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+  .digits span.cur { box-shadow: inset 0 0 0 2px var(--accent); }
+  #codeIn { position: absolute; inset: 0; opacity: 0; font-size: 16px; }   /* real input under the boxes */
+  .err { color: var(--live); font-size: 14px; min-height: 20px; margin-top: 6px; }
+  .primary { margin-top: 14px; width: 100%; max-width: 320px; height: 50px; border-radius: 13px;
+    background: var(--accent); color: #000; font-size: 17px; font-weight: 600; }
+  .primary:disabled { opacity: .45; }
+  .hint { color: var(--faint); font-size: 13px; margin-top: 16px; max-width: 300px; line-height: 1.45; }
+
+  /* Remote */
+  header { display: flex; align-items: center; justify-content: space-between; margin: 4px 2px 6px; }
+  header h1 { font-size: 30px; font-weight: 700; margin: 0; letter-spacing: -.3px; }
+  .conn { font-size: 13px; color: var(--faint); display: flex; align-items: center; gap: 6px; }
+  .conn i { width: 8px; height: 8px; border-radius: 4px; background: #30d158; }
+  .conn.off i { background: var(--faint); }
+  .sec { font-size: 13px; font-weight: 600; color: var(--dim); margin: 20px 4px 8px; }
+
+  .screen { display: grid; gap: 4px; aspect-ratio: 16 / 9; background: #0c0c0d; border-radius: 14px; padding: 4px;
+    border: 1px solid var(--line); }
+  .tile { position: relative; background: #1c1c1e; border-radius: 10px; min-width: 0; min-height: 0; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    font-size: 13px; font-variant-numeric: tabular-nums; transition: transform .12s; user-select: none; -webkit-user-select: none; }
+  .tile:active { transform: scale(.97); }
+  .tile.audio { box-shadow: inset 0 0 0 2px var(--accent); }
+  .tile .ln { display: flex; gap: 6px; font-weight: 600; }
+  .tile .ln span { color: var(--dim); font-weight: 500; }
+  .tile .st { font-size: 11px; color: var(--faint); }
+  .tile .st.live { color: var(--live); }
+  .tile.big { font-size: 17px; }
+  .tile.big .st { font-size: 13px; }
+  .tile .snd { position: absolute; top: 6px; right: 7px; width: 16px; height: 16px; color: var(--accent); }
+  .tile.empty { color: var(--faint); font-size: 12px; }
+  .screen.none { display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: 14px; }
+
+  .controls { display: flex; gap: 8px; margin-top: 10px; }
+  .seg { flex: 1; display: flex; background: var(--card); border-radius: 10px; padding: 2px; }
+  .seg button { flex: 1; height: 34px; border-radius: 8px; color: #d1d1d6; font-size: 14px; font-weight: 500; }
+  .seg button.sel { background: rgba(255,255,255,.22); color: #fff; }
+  .seg.off { opacity: .4; pointer-events: none; }
+  .pill { height: 38px; padding: 0 16px; border-radius: 10px; background: var(--card); font-size: 14px; font-weight: 500; }
+  .tip { color: var(--faint); font-size: 12px; margin: 8px 4px 0; }
+
+  .g { display: block; width: 100%; text-align: left; background: var(--card); border-radius: 14px; padding: 10px 14px;
+    margin-bottom: 8px; transition: transform .12s, background .2s; }
+  .g:active { transform: scale(.985); background: rgba(255,255,255,.1); }
+  .g.audio { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .g.busy { opacity: .6; }
+  .t { display: flex; align-items: center; gap: 10px; height: 28px; }
+  .t img { width: 24px; height: 24px; object-fit: contain; }
+  .t .ab { font-weight: 600; width: 46px; }
+  .t .rec { color: var(--faint); font-size: 13px; flex: 1; }
+  .t .sc { font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .g.post .t.lose .ab, .g.post .t.lose .sc { color: var(--faint); }
+  .g .meta { display: flex; justify-content: space-between; font-size: 13px; color: var(--faint); margin-top: 3px; }
+  .g.live .meta .when { color: var(--live); }
+  .g.live .meta .when::before { content: '● '; }
+  .g .meta em { font-style: normal; color: var(--dim); }
+  .g.audio .meta em { color: var(--accent); }
+  .empty-list { color: var(--faint); text-align: center; padding: 30px 0; }
+
+  #toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translateX(-50%);
+    background: rgba(44,44,46,.92); border-radius: 20px; padding: 9px 16px; font-size: 14px; pointer-events: none;
+    opacity: 0; transition: opacity .2s; white-space: nowrap; }
+  #toast.on { opacity: 1; }
+  .foot { text-align: center; margin-top: 26px; }
+  .foot button { color: var(--faint); font-size: 13px; }
+</style>
+</head>
+<body>
+
+<section id="pair" hidden>
+  <img class="logo" src="/icon.png" alt="">
+  <h1>Clutch remote</h1>
+  <p>Enter the code shown in Clutch, under Settings, Phone remote.</p>
+  <label class="digits" for="codeIn" aria-label="Pairing code">
+    <span></span><span></span><span></span><span></span><span></span><span></span>
+    <input id="codeIn" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*">
+  </label>
+  <div class="err" id="pairErr"></div>
+  <button class="primary" id="pairBtn" disabled>Pair</button>
+  <div class="hint">Scanning the code in Clutch with your camera fills this in for you.</div>
+</section>
+
+<section id="app" hidden>
+  <header><h1>Clutch</h1><span class="conn" id="conn"><i></i><span id="connText">Mac</span></span></header>
+  <div class="sec">On your Mac</div>
+  <div class="screen" id="screen"></div>
+  <div class="controls">
+    <div class="seg" id="viewSeg"><button data-v="speaker">1 big</button><button data-v="gallery">Equal</button></div>
+    <button class="pill" id="muteBtn">Mute</button>
+  </div>
+  <div class="tip" id="tip"></div>
+  <div id="games"></div>
+  <div class="foot"><button id="unpair">Unpair this phone</button></div>
+</section>
+
+<div id="toast" role="status"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = t => String(t ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+const KEY = 'clutchToken';
+let token = localStorage.getItem(KEY) || '';
+let state = null, events = null, pending = null;
+
+function toast(text, ms = 2200) {
+  const t = $('toast'); t.textContent = text; t.classList.add('on');
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('on'), ms);
+}
+
+// --- Pairing ---------------------------------------------------------------
+function showPair() {
+  if (events) { events.close(); events = null; }
+  $('app').hidden = true; $('pair').hidden = false;
+  drawDigits();
+}
+function drawDigits() {
+  const v = $('codeIn').value.replace(/\D/g, '').slice(0, 6);
+  $('codeIn').value = v;
+  [...document.querySelectorAll('.digits span')].forEach((s, i) => {
+    s.textContent = v[i] || '';
+    s.classList.toggle('cur', i === Math.min(v.length, 5) && document.activeElement === $('codeIn'));
+  });
+  $('pairBtn').disabled = v.length !== 6;
+}
+$('codeIn').addEventListener('input', () => { $('pairErr').textContent = ''; drawDigits(); if ($('codeIn').value.length === 6) pair(); });
+$('codeIn').addEventListener('focus', drawDigits);
+$('codeIn').addEventListener('blur', drawDigits);
+$('pairBtn').onclick = pair;
+
+async function pair() {
+  const code = $('codeIn').value;
+  if (code.length !== 6) { $('pairErr').textContent = 'Enter all 6 digits'; return; }
+  $('pairBtn').disabled = true;
+  try {
+    const name = /iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) ? 'iPad' : 'Phone';
+    const r = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, name }) });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) { $('pairErr').textContent = body.error || 'Couldn’t pair. Try again.'; $('codeIn').value = ''; drawDigits(); return; }
+    token = body.token; localStorage.setItem(KEY, token);
+    start();
+  } catch { $('pairErr').textContent = 'Can’t reach Clutch. Check that your phone is on the same Wi-Fi.'; }
+  finally { drawDigits(); }
+}
+
+// --- Talking to Clutch -----------------------------------------------------------
+async function cmd(body, card) {
+  if (card) card.classList.add('busy');
+  try {
+    const r = await fetch('/api/cmd', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body) });
+    if (r.status === 401) { localStorage.removeItem(KEY); token = ''; toast('Pair again to keep using the remote'); showPair(); return; }
+    if (!r.ok) { const e = await r.json().catch(() => ({})); toast(e.error || 'Clutch didn’t accept that'); }
+  } catch { toast('Can’t reach Clutch'); }
+  finally { if (card) setTimeout(() => card.classList.remove('busy'), 400); }
+}
+
+function connect() {
+  if (events) events.close();
+  events = new EventSource('/api/events?t=' + encodeURIComponent(token));
+  events.onmessage = e => { setConn(true); try { state = JSON.parse(e.data); render(); } catch {} };
+  events.onerror = async () => {
+    setConn(false);
+    try {   // find out whether we were unpaired, or Clutch is just away
+      const r = await fetch('/api/state', { headers: { Authorization: 'Bearer ' + token } });
+      if (r.status === 401) { localStorage.removeItem(KEY); token = ''; showPair(); }
+    } catch {}
+  };
+}
+function setConn(on) {
+  $('conn').classList.toggle('off', !on);
+  $('connText').textContent = on ? 'Mac' : 'Reconnecting…';
+}
+function start() {
+  $('pair').hidden = true; $('app').hidden = false;
+  connect();
+}
+
+// --- Drawing ---------------------------------------------------------------
+const SOUND = '<svg class="snd" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg>';
+
+function render() {
+  if (!state) return;
+  renderScreen();
+  renderGames();
+}
+
+function renderScreen() {
+  const s = $('screen'), cells = state.cells || [];
+  const shown = cells.filter(c => c.loaded);
+  s.className = 'screen';
+  if (!shown.length) { s.classList.add('none'); s.innerHTML = 'Pick a game below'; s.removeAttribute('style'); }
+  else {
+    const g = state.grid;
+    const cols = g ? g.cols : `repeat(${Math.ceil(Math.sqrt(cells.length))}, 1fr)`;
+    const rows = g ? g.rows : `repeat(${Math.ceil(cells.length / Math.ceil(Math.sqrt(cells.length)))}, 1fr)`;
+    s.style.gridTemplateColumns = cols; s.style.gridTemplateRows = rows;
+    const big = state.view === 'speaker' && cells.length > 1;
+    s.innerHTML = cells.map((c, i) => {
+      const slot = g && g.slots[i];
+      const pos = slot ? `grid-column:${slot[0]};grid-row:${slot[1]}` : '';
+      if (!c.loaded) return `<div class="tile empty" style="${pos}">Empty</div>`;
+      const gm = c.game, cls = 'tile' + (c.audio ? ' audio' : '') + (big && i === 0 ? ' big' : '');
+      if (!gm) return `<div class="${cls}" style="${pos}">Web page${c.audio ? SOUND : ''}</div>`;
+      const pre = gm.state === 'pre';
+      return `<div class="${cls}" style="${pos}" data-id="${esc(gm.espnId)}">${c.audio ? SOUND : ''}
+        <div class="ln">${esc(gm.awayAbbr)}${pre ? '' : ` <span>${esc(gm.awayScore)}</span>`}</div>
+        <div class="ln">${esc(gm.homeAbbr)}${pre ? '' : ` <span>${esc(gm.homeScore)}</span>`}</div>
+        <div class="st${gm.state === 'in' ? ' live' : ''}">${esc(gm.status)}</div></div>`;
+    }).join('');
+  }
+  const multi = shown.length > 1 && !!state.view;
+  $('viewSeg').classList.toggle('off', !multi);
+  document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('sel', b.dataset.v === state.view));
+  $('muteBtn').textContent = cells.some(c => c.audio) ? 'Mute' : 'Muted';
+  $('tip').textContent = shown.length ? 'Tap a game to hear it and make it big. Press and hold to close it.' : '';
+}
+
+function teamRow(g, side, lose) {
+  const score = g.state === 'pre' ? '' : g[side + 'Score'];
+  return `<div class="t${lose ? ' lose' : ''}">${g[side + 'Logo'] ? `<img src="${esc(g[side + 'Logo'])}" alt="">` : '<span style="width:24px"></span>'}
+    <span class="ab">${esc(g[side + 'Abbr'])}</span><span class="rec">${esc(g[side + 'Record'])}</span>
+    <span class="sc">${esc(score)}</span></div>`;
+}
+
+function renderGames() {
+  const games = state.games || [], cells = state.cells || [];
+  if (!games.length) { $('games').innerHTML = '<div class="empty-list">No games tonight</div>'; return; }
+  const on = new Set(cells.filter(c => c.game).map(c => c.game.espnId));
+  const hear = new Set(cells.filter(c => c.game && c.audio).map(c => c.game.espnId));
+  let html = '';
+  for (const [st, title] of [['in', 'Live'], ['pre', 'Later'], ['post', 'Final']]) {
+    const list = games.filter(g => g.state === st);
+    if (!list.length) continue;
+    html += `<div class="sec">${title} · ${list.length}</div>`;
+    for (const g of list) {
+      const a = +g.awayScore, h = +g.homeScore, done = st === 'post';
+      const tag = hear.has(g.espnId) ? 'Listening' : on.has(g.espnId) ? 'On screen' : '';
+      html += `<button class="g ${st === 'in' ? 'live' : st}${hear.has(g.espnId) ? ' audio' : ''}" data-id="${esc(g.espnId)}"
+          aria-label="Watch ${esc(g.awayName || g.awayAbbr)} at ${esc(g.homeName || g.homeAbbr)}">
+        ${teamRow(g, 'away', done && a < h)}${teamRow(g, 'home', done && h < a)}
+        <div class="meta"><span class="when">${esc(g.status)}</span><em>${tag}</em></div></button>`;
+    }
+  }
+  $('games').innerHTML = html;
+}
+
+// --- Taps ------------------------------------------------------------------
+$('games').addEventListener('click', e => {
+  const card = e.target.closest('.g');
+  if (card) cmd({ action: 'open', espnId: card.dataset.id }, card);
+});
+// Tiles: tap to hear it and make it big, press and hold to close it
+let hold = null, held = false;
+$('screen').addEventListener('pointerdown', e => {
+  const t = e.target.closest('.tile[data-id]');
+  if (!t) return;
+  held = false;
+  hold = setTimeout(() => { held = true; navigator.vibrate && navigator.vibrate(15); cmd({ action: 'close', espnId: t.dataset.id }); toast('Closed'); }, 550);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => $('screen').addEventListener(ev, () => clearTimeout(hold)));
+$('screen').addEventListener('click', e => {
+  const t = e.target.closest('.tile[data-id]');
+  if (t && !held) cmd({ action: 'listen', espnId: t.dataset.id });
+});
+$('screen').addEventListener('contextmenu', e => e.preventDefault());
+$('viewSeg').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (b) cmd({ action: 'view', view: b.dataset.v });
+});
+$('muteBtn').onclick = () => cmd({ action: 'muteAll' });
+$('unpair').onclick = () => { localStorage.removeItem(KEY); token = ''; showPair(); };
+
+// --- Start -----------------------------------------------------------------
+const urlCode = new URLSearchParams(location.search).get('code');
+if (urlCode) history.replaceState(null, '', '/');   // keep the code out of the saved Home Screen link
+if (token) start();
+else {
+  showPair();
+  if (/^\d{6}$/.test(urlCode || '')) { $('codeIn').value = urlCode; drawDigits(); pair(); }
+}
+</script>
+</body>
+</html>
