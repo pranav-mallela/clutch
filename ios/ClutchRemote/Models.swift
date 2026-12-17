@@ -9,9 +9,12 @@ struct RemoteState: Decodable, Equatable {
     var view: String?          // "speaker" (1 big) or "gallery" (equal); nil for one game or a free grid
     var grid: GridSpec?
     var maxGames: Int?
+    var windowOpen: Bool?      // Clutch's window on the Mac; nil from an older Clutch (treat as open)
+    var mac: String?           // the Mac's name, for the header chip
 
     var shown: [Cell] { cells.filter(\.loaded) }
     var listening: Bool { cells.contains { $0.audio } }
+    var macClosed: Bool { windowOpen == false }
 }
 
 struct Game: Decodable, Identifiable, Hashable {
@@ -96,8 +99,9 @@ struct GridSpec: Decodable, Equatable {
 /// A command for Clutch, the same set its own controls have
 enum Command: Encodable {
     case open(String), listen(String), close(String), view(String), layout(String), muteAll, unmute
+    case window(Bool)          // open (true) or close (false) Clutch's window on the Mac
 
-    private enum K: String, CodingKey { case action, espnId, view, layout }
+    private enum K: String, CodingKey { case action, espnId, view, layout, open }
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: K.self)
         switch self {
@@ -108,6 +112,7 @@ enum Command: Encodable {
         case .layout(let l): try c.encode("layout", forKey: .action); try c.encode(l, forKey: .layout)
         case .muteAll: try c.encode("muteAll", forKey: .action)
         case .unmute: try c.encode("unmute", forKey: .action)
+        case .window(let open): try c.encode("window", forKey: .action); try c.encode(open, forKey: .open)
         }
     }
 }

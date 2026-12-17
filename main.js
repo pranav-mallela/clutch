@@ -102,15 +102,39 @@ ipcMain.handle('mv-control', (e, id, action, value) => {
   return control(id, action, typeof value === 'number' ? value : undefined);
 });
 
+// Clutch's one window. Closing it leaves Clutch running (on a Mac), so the phone
+// remote and the Dock can open it again.
+let mainWin = null;
+// fullScreen: opened from the phone remote, where you're watching from the couch
+function showWindow(fullScreen) {
+  if (mainWin && !mainWin.isDestroyed()) {
+    if (mainWin.isMinimized()) mainWin.restore();
+    mainWin.show();
+    mainWin.focus();
+    if (fullScreen) mainWin.setFullScreen(true);
+  } else {
+    mainWin = createWindow();
+    remote.setHost(mainWin.webContents);   // the remote talks to the new window
+    if (fullScreen) {
+      const win = mainWin;
+      win.once('ready-to-show', () => { if (!win.isDestroyed()) win.setFullScreen(true); });
+    }
+  }
+  if (process.platform === 'darwin') app.focus({ steal: true });   // to the front, even from the phone
+}
+function closeWindow() {
+  if (mainWin && !mainWin.isDestroyed()) mainWin.close();
+}
+
 app.whenReady().then(async () => {
   if (process.platform === 'darwin' && app.dock) {   // Dock icon when run with `npm start`
     try { app.dock.setIcon(path.join(__dirname, 'build', 'icon.png')); } catch {}
   }
   await adblock.init('persist:multiview');   // same session the cells use
-  const win = createWindow();
-  remote.init(win.webContents);              // phone remote (see remote.js)
+  mainWin = createWindow();
+  remote.init(mainWin.webContents, { openWindow: () => showWindow(true), closeWindow });   // phone remote (see remote.js)
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) showWindow(false);
   });
 });
 

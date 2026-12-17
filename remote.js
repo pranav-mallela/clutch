@@ -17,10 +17,11 @@ const QRCode = require('qrcode');
 
 const PORT = +process.env.MV_REMOTE_PORT || 8787;
 const PAGE_DIR = path.join(__dirname, 'remote');
-const ACTIONS = new Set(['open', 'listen', 'close', 'view', 'layout', 'muteAll', 'unmute']);
+const ACTIONS = new Set(['open', 'listen', 'close', 'view', 'layout', 'muteAll', 'unmute', 'window']);
 const LAYOUTS = new Set(['1', '2s', '2g', '3s', '3g', '4s', '4g']);
 
-let host = null;            // the grid page's webContents
+let host = null;            // the grid page's webContents (null while Clutch's window is closed)
+let hooks = {};             // openWindow / closeWindow, from main.js
 let server = null;
 let bonjour = null;         // dns-sd process announcing Clutch to the iPhone app
 let latest = null;          // last state the grid page published
@@ -128,11 +129,11 @@ async function handle(req, res) {
     return;
   }
 
-  if (req.method === 'GET' && p === '/api/state') return send(res, 200, latest || { games: [], cells: [] });
+  if (req.method === 'GET' && p === '/api/state') return send(res, 200, current());
 
   if (req.method === 'GET' && p === '/api/events') {   // live updates (server-sent events)
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
-    res.write(`data: ${JSON.stringify(latest || { games: [], cells: [] })}\n\n`);
+    res.write(`data: ${JSON.stringify(current())}\n\n`);
     streams.add(res);
     const ping = setInterval(() => res.write(': ping\n\n'), 15000);
     req.on('close', () => { clearInterval(ping); streams.delete(res); });
@@ -142,6 +143,14 @@ async function handle(req, res) {
   if (req.method === 'POST' && p === '/api/cmd') {
     const cmd = await readJson(req);
     if (!cmd || !ACTIONS.has(cmd.action)) return send(res, 400, { error: 'Unknown action' });
+    // Open or close Clutch's window on the Mac. Closing leaves Clutch running, so the
+    // phone can open it again; quitting (Cmd-Q) stops the remote too.
+    if (cmd.action === 'window') {
+      if (cmd.open === true) hooks.openWindow && hooks.openWindow();
+      else if (cmd.open === false) hooks.closeWindow && hooks.closeWindow();
+      else return send(res, 400, { error: 'Unknown action' });
+      return send(res, 200, { ok: true });
+    }
     const clean = { action: cmd.action };
     if (cmd.espnId != null) clean.espnId = String(cmd.espnId).slice(0, 20);
     if (cmd.action === 'view') clean.view = cmd.view === 'gallery' ? 'gallery' : 'speaker';
@@ -149,7 +158,7 @@ async function handle(req, res) {
       if (!LAYOUTS.has(cmd.layout)) return send(res, 400, { error: 'Unknown layout' });
       clean.layout = cmd.layout;
     }
-    if (!host || host.isDestroyed()) return send(res, 503, { error: 'Clutch isn’t ready' });
+    if (!windowOpen()) return send(res, 503, { error: 'Clutch’s window is closed on your Mac' });
     host.send('mv-remote-cmd', clean);
     return send(res, 200, { ok: true });
   }
@@ -188,6 +197,24 @@ function stop() {
 }
 
 // --- Talking to the grid page ------------------------------------------------
+const windowOpen = () => !!host && !host.isDestroyed();
+// What the phone sees: the grid page's last state, and whether the window is open.
+// With it closed, nothing is on screen.
+function current() {
+  const s = latest || { games: [], cells: [] };
+  const mac = serviceName().replace(/^Clutch on /, '');
+  return windowOpen() ? { ...s, windowOpen: true, mac } : { ...s, cells: [], windowOpen: false, mac };
+}
+function broadcast() {
+  const msg = `data: ${JSON.stringify(current())}\n\n`;
+  for (const r of streams) r.write(msg);
+}
+// The grid page in Clutch's window, or null once the window closes
+function setHost(webContents) {
+  host = webContents || null;
+  if (host) host.once('destroyed', () => { if (host === webContents) setHost(null); });
+  broadcast();
+}
 async function info(error) {
   const urls = addresses();
   const pairUrl = urls[1] || urls[0];   // a numeric address works even where .local names don't
@@ -202,17 +229,17 @@ async function notifyHost(error) {
   if (host && !host.isDestroyed()) host.send('mv-remote-info', await info(error));
 }
 
-function init(webContents) {
-  host = webContents;
+function init(webContents, windowHooks) {
+  hooks = windowHooks || {};
   store = load();
+  setHost(webContents);
   if (store.enabled) start();
   app.on('will-quit', unannounce);
 
   ipcMain.on('mv-remote-state', (e, s) => {   // the grid page's current state, for the phone
     if (e.sender !== host) return;
     latest = s;
-    const msg = `data: ${JSON.stringify(s)}\n\n`;
-    for (const r of streams) r.write(msg);
+    broadcast();
   });
   ipcMain.handle('mv-remote-info', () => info());
   ipcMain.handle('mv-remote-set', async (e, on) => {
@@ -230,4 +257,4 @@ function init(webContents) {
   });
 }
 
-module.exports = { init };
+module.exports = { init, setHost };
