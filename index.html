@@ -38,6 +38,8 @@
     pointer-events: none; white-space: nowrap; }
   .bug .tm { display: flex; align-items: center; gap: 7px; font-weight: 600; }
   .bug .tm i { width: 20px; height: 20px; border-radius: 10px; border: 2px solid rgba(255,255,255,.25); }
+  .bug .tm img { width: 24px; height: 24px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
+  .cell.small .bug .tm img { width: 20px; height: 20px; }
   .bug .tm b { font-size: 16px; font-weight: 700; border-radius: 4px; padding: 0 2px; }
   .bug .tm small { font-size: 11px; color: var(--faint); font-weight: 500; }
   .bug .sep { width: 1px; height: 18px; background: rgba(255,255,255,.18); }
@@ -841,7 +843,10 @@ function updateBug(c) {
   c.bugEl.hidden = !show;
   if (!show) return;
   const full = state.scoreBug === 'full', pre = g.state === 'pre';
-  const side = p => `<span class="tm">${full && color(g[p + 'Color']) ? `<i style="background:${color(g[p + 'Color'])}"></i>` : ''}
+  // Team logo by each abbreviation (served by ESPN, like the drawer's); a color dot in Full if there's none
+  const mark = p => g[p + 'Logo'] ? `<img src="${esc(g[p + 'Logo'])}" alt="">`
+    : full && color(g[p + 'Color']) ? `<i style="background:${color(g[p + 'Color'])}"></i>` : '';
+  const side = p => `<span class="tm">${mark(p)}
     <span>${esc(g[p + 'Abbr'])}</span>${pre ? '' : `<b data-side="${p}">${esc(g[p + 'Score'])}</b>`}
     ${full && g[p + 'Record'] ? `<small>${esc(g[p + 'Record'])}</small>` : ''}</span>`;
   const spk = cells.length > 1 && !c.muted ? svg('quiet') : '';
