@@ -17,7 +17,9 @@ struct RemoteView: View {
                 ScreenPreview(state: state) { cmd in run(cmd) }
                 controls.padding(.top, 10)
                 if !state.shown.isEmpty {
-                    Text("Tap a game to hear it and make it big. Press and hold to close it.")
+                    Text(state.view == "speaker" && state.layout != "1"
+                         ? "Tap a game to hear it and make it big. Press and hold to close it."
+                         : "Tap a game to hear it. Press and hold to close it.")
                         .font(.system(size: 12)).foregroundStyle(Theme.faint)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4).padding(.top, 8)
                 }

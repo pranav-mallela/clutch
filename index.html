@@ -1101,9 +1101,11 @@ if (window.mvRemote) window.mvRemote.onCommand(cmd => {
   if (cmd.action === 'open') {
     const g = sbGames.find(x => x.espnId === cmd.espnId);
     if (g && g.url) openGame(g);
-  } else if (cmd.action === 'listen') {   // tap a game on screen: make it big and hear it
+  } else if (cmd.action === 'listen') {   // tap a game on screen: hear it, and with a big window make it big
     const c = cellOf(cmd.espnId);
-    if (c) { touch(c); setMuted(c, false); arrange(); }
+    const L = layoutFor(state.layout), big = L && state.layout !== '1' && viewFor(state.layout) !== 'gallery';
+    if (c && big) { touch(c); setMuted(c, false); arrange(); }
+    else if (c) setMuted(c, false);   // equal tiles or a grid: just the sound, nothing moves
   } else if (cmd.action === 'close') {
     const c = cellOf(cmd.espnId);
     if (c) closeCell(c);
