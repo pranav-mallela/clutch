@@ -359,7 +359,7 @@
       </div>
       <div class="rm-err" id="rmErr" hidden></div>
       <div class="ln"><span>Show pairing code at launch</span><button class="sw" role="switch" data-k="pairAtLaunch" aria-label="Show pairing code at launch"></button></div>
-      <div class="ln" id="rmDevRow" hidden><span id="rmDevices"></span><button class="rm-link" id="rmForget">Unpair all</button></div>
+      <div class="ln" id="rmDevRow" hidden><span id="rmDevices"></span><button class="rm-link" id="rmForget">Unpair</button></div>
     </div>
   </div>
   <div id="shLink" hidden>
@@ -1277,18 +1277,18 @@ if (window.mvRemote) window.mvRemote.onCommand(cmd => {
 
 function renderRemote(info) {
   remoteInfo = info || remoteInfo;
-  const on = remoteInfo.enabled && remoteInfo.running;
-  $('rmPair').hidden = !on;
-  if (on) {
+  const devices = remoteInfo.devices || [];
+  const on = remoteInfo.enabled && remoteInfo.running, paired = devices.length > 0;
+  $('rmPair').hidden = !on || paired;   // one phone at a time: no code while one is paired
+  if (on && !paired) {
     $('rmQr').src = remoteInfo.qr || '';
     $('rmUrl').textContent = (remoteInfo.pairUrl || '').replace(/\/\?code=.*$/, '');
     $('rmCode').textContent = remoteInfo.code;
   }
   $('rmErr').hidden = !remoteInfo.error;
   $('rmErr').textContent = remoteInfo.error ? "Couldn't start the remote: " + remoteInfo.error : '';
-  const n = (remoteInfo.devices || []).length;
-  $('rmDevRow').hidden = !n;
-  $('rmDevices').textContent = n === 1 ? '1 phone paired' : n + ' phones paired';
+  $('rmDevRow').hidden = !paired;
+  $('rmDevices').textContent = !paired ? '' : devices.length === 1 ? `Paired with ${devices[0].name}` : `${devices.length} phones paired`;
   syncSheet();
   renderPair();
 }
@@ -1337,7 +1337,8 @@ $('pairNew').onclick = async () => renderRemote(await window.mvRemote.newCode())
 if (window.mvRemote) {
   window.mvRemote.info().then(info => {
     renderRemote(info);
-    if (state.pairAtLaunch !== false) openPair(true);   // first thing at launch (Settings > Phone remote)
+    // First thing at launch (Settings > Phone remote), unless a phone is already paired
+    if (state.pairAtLaunch !== false && !(info.devices || []).length) openPair(true);
   });
   window.mvRemote.onInfo(renderRemote);
   $('rmNew').onclick = async () => renderRemote(await window.mvRemote.newCode());

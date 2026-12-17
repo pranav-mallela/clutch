@@ -38,7 +38,7 @@ final class ClutchClient: ObservableObject {
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.timeoutInterval = 10
-        req.httpBody = try JSONSerialization.data(withJSONObject: ["code": code, "name": "iPhone"])
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["code": code, "name": "the iPhone app"])
         let data: Data, resp: URLResponse
         do { (data, resp) = try await session.data(for: req) }
         catch { throw Failure(message: "Can’t reach Clutch. Check that your iPhone is on the same Wi-Fi as your Mac.") }
@@ -54,7 +54,15 @@ final class ClutchClient: ObservableObject {
         connect()
     }
 
+    /// Signs this iPhone out on the Mac too (so another phone can pair), then forgets it here
     func unpair() {
+        if let base, let token {
+            var req = URLRequest(url: base.appendingPathComponent("api/unpair"))
+            req.httpMethod = "POST"
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            req.timeoutInterval = 5
+            Task { _ = try? await URLSession.shared.data(for: req) }
+        }
         disconnect()
         token = nil
         Keychain.set("token", nil)

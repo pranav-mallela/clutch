@@ -174,7 +174,7 @@ async function pair() {
   if (code.length !== 6) { $('pairErr').textContent = 'Enter all 6 digits'; return; }
   $('pairBtn').disabled = true;
   try {
-    const name = /iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) ? 'iPad' : 'Phone';
+    const name = (/iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) ? 'iPad' : 'a phone') + ' (browser)';
     const r = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, name }) });
     const body = await r.json().catch(() => ({}));
     if (!r.ok) { $('pairErr').textContent = body.error || 'Couldn’t pair. Try again.'; $('codeIn').value = ''; drawDigits(); return; }
@@ -333,7 +333,11 @@ $('muteBtn').onclick = () => {
   const cells = (state && state.cells) || [];
   cmd({ action: cells.some(c => c.audio) ? 'muteAll' : 'unmute' });   // Unmute: Clutch brings back the game you heard last
 };
-$('unpair').onclick = () => { localStorage.removeItem(KEY); token = ''; showPair(); };
+// Unpair tells Clutch too, so another phone can pair
+$('unpair').onclick = async () => {
+  try { await fetch('/api/unpair', { method: 'POST', headers: { Authorization: 'Bearer ' + token } }); } catch {}
+  localStorage.removeItem(KEY); token = ''; showPair();
+};
 
 // --- Start -----------------------------------------------------------------
 const urlCode = new URLSearchParams(location.search).get('code');
