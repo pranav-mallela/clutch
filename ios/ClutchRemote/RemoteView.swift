@@ -7,6 +7,7 @@ struct RemoteView: View {
     @State private var busy: Set<String> = []
     @State private var confirmUnpair = false
     @State private var showMac = false
+    @State private var away = false        // can't reach Clutch for a few seconds
 
     private var state: RemoteState { client.state }
 
@@ -14,7 +15,9 @@ struct RemoteView: View {
         ScrollView {
             VStack(spacing: 0) {
                 header
-                if client.hasState && state.macClosed {
+                if away {
+                    awayFromMac
+                } else if client.hasState && state.macClosed {
                     closedOnMac
                 } else {
                     SectionTitle(text: "On your Mac")
@@ -35,6 +38,8 @@ struct RemoteView: View {
             .padding(.horizontal, 16)
         }
         .scrollIndicators(.hidden)
+        .onChange(of: client.connected) { _, on in watchConnection(on) }
+        .onAppear { watchConnection(client.connected) }
         .overlay(alignment: .bottom) { toastView }
         .sheet(isPresented: $showMac) {
             MacSheet(name: macLabel, state: state, connected: client.connected) { open in
@@ -51,6 +56,32 @@ struct RemoteView: View {
             Button("Unpair", role: .destructive) { client.unpair() }
         } message: {
             Text("You'll need a new code from Clutch to pair again.")
+        }
+    }
+
+    // MARK: Can't reach the Mac
+
+    // Clutch quit, the Mac is asleep, or the phone left the Wi-Fi: say so, with nothing to
+    // tap (Open on Mac can't work). Waits a few seconds so brief reconnects don't flash it.
+    private var awayFromMac: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "wifi.exclamationmark").font(.system(size: 48, weight: .light)).foregroundStyle(Theme.faint)
+                .padding(.bottom, 6)
+            Text("Can\u{2019}t reach Clutch on your Mac").font(.system(size: 20, weight: .semibold))
+                .multilineTextAlignment(.center)
+            Text("Make sure Clutch is running and your iPhone is on the same Wi-Fi. The remote reconnects by itself.")
+                .font(.system(size: 14)).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
+                .frame(maxWidth: 300)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 56).padding(.bottom, 30)
+    }
+
+    private func watchConnection(_ on: Bool) {
+        if on { away = false; return }
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            if !client.connected { away = true }
         }
     }
 
@@ -260,6 +291,7 @@ struct MacSheet: View {
 
     private var closed: Bool { state.macClosed }
     private var status: String {
+        if !connected { return "Not connected" }
         if closed { return "Clutch\u{2019}s window is closed" }
         let n = state.shown.count
         return n == 0 ? "Clutch open" : "Clutch open \u{00B7} \(n) game\(n == 1 ? "" : "s") on screen"
@@ -280,20 +312,26 @@ struct MacSheet: View {
                 }
                 Spacer()
             }
-            Button { setOpen(closed) } label: {
-                HStack(spacing: 8) {
-                    if !closed { Image(systemName: "power").font(.system(size: 16, weight: .semibold)) }
-                    Text(closed ? "Open on Mac" : "Close Clutch on Mac").font(.system(size: 16, weight: .semibold))
+            if connected {
+                Button { setOpen(closed) } label: {
+                    HStack(spacing: 8) {
+                        if !closed { Image(systemName: "power").font(.system(size: 16, weight: .semibold)) }
+                        Text(closed ? "Open on Mac" : "Close Clutch on Mac").font(.system(size: 16, weight: .semibold))
+                    }
+                    .foregroundStyle(closed ? Color.black : Color(red: 1, green: 0.412, blue: 0.38))
+                    .frame(maxWidth: .infinity).frame(height: 50)
+                    .background(closed ? Theme.accent : Color(red: 1, green: 0.271, blue: 0.227).opacity(0.16),
+                                in: RoundedRectangle(cornerRadius: 14))
                 }
-                .foregroundStyle(closed ? Color.black : Color(red: 1, green: 0.412, blue: 0.38))
-                .frame(maxWidth: .infinity).frame(height: 50)
-                .background(closed ? Theme.accent : Color(red: 1, green: 0.271, blue: 0.227).opacity(0.16),
-                            in: RoundedRectangle(cornerRadius: 14))
+                .padding(.top, 20)
+                .disabled(!connected)
+                Text(closed ? "Clutch is still running in the background." : "The games stop. You can open it again from here.")
+                    .font(.system(size: 12)).foregroundStyle(Theme.faint).padding(.top, 8)
+            } else {
+                Text("The remote reconnects by itself while Clutch is running on your Mac.")
+                    .font(.system(size: 12)).foregroundStyle(Theme.faint).multilineTextAlignment(.center)
+                    .padding(.top, 20)
             }
-            .padding(.top, 20)
-            .disabled(!connected)
-            Text(closed ? "Clutch is still running in the background." : "The games stop. You can open it again from here.")
-                .font(.system(size: 12)).foregroundStyle(Theme.faint).padding(.top, 8)
         }
         .padding(.horizontal, 18).padding(.top, 26)
     }
