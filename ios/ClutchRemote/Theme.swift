@@ -5,7 +5,7 @@ import UIKit
 
 /// Clutch's colours on the Mac (index.html :root), so the remote looks the same
 enum Theme {
-    static let accent = Color(red: 1.0, green: 0.624, blue: 0.039)   // #ff9f0a: the game you're hearing
+    static let accent = Color(red: 1.0, green: 0.498, blue: 0.118)   // #ff7f1e: the game you're hearing
     static let text = Color(red: 0.961, green: 0.961, blue: 0.969)   // #f5f5f7
     static let dim = Color(red: 0.682, green: 0.682, blue: 0.698)    // #aeaeb2
     static let faint = Color(red: 0.557, green: 0.557, blue: 0.576)  // #8e8e93

@@ -164,16 +164,10 @@ private struct CodeEntry: View {
 }
 
 /// The app's basketball mark, drawn so the pairing screen doesn't need a separate image
+/// Clutch's basketball icon (build/icon.png, the Mac app's icon), on the first screen
 struct Ball: View {
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 18).fill(Theme.tile)
-            Circle().fill(RadialGradient(colors: [Color(red: 1, green: 0.62, blue: 0.25), Color(red: 0.86, green: 0.36, blue: 0.08)],
-                                          center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: 34))
-                .padding(14)
-            Circle().stroke(Color(red: 0.12, green: 0.06, blue: 0.03), lineWidth: 2).padding(14)
-            Rectangle().fill(Color(red: 0.12, green: 0.06, blue: 0.03)).frame(width: 2).padding(.vertical, 14)
-            Rectangle().fill(Color(red: 0.12, green: 0.06, blue: 0.03)).frame(height: 2).padding(.horizontal, 14)
-        }
+        Image("Logo").resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+            .accessibilityHidden(true)
     }
 }

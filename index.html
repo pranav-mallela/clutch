@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Clutch</title>
 <style>
-  :root { --accent: #ff9f0a; --text: #f5f5f7; --dim: #aeaeb2; --faint: #8e8e93; }
+  :root { --accent: #ff7f1e; --text: #f5f5f7; --dim: #aeaeb2; --faint: #8e8e93; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: #000; color: var(--text);
     font: 14px -apple-system, "SF Pro Text", Inter, system-ui, sans-serif; overflow: hidden;
@@ -47,7 +47,7 @@
   .bug .clk.live i { width: 7px; height: 7px; border-radius: 4px; background: #ff453a; }
   .bug svg { width: 17px; height: 17px; color: var(--accent); stroke-width: 2; }
   .bug b.flash { animation: flash 2.5s ease-out; }
-  @keyframes flash { 0% { background: #ffd60a; color: #000; } 100% { background: transparent; } }
+  @keyframes flash { 0% { background: var(--accent); color: #000; } 100% { background: transparent; } }
   /* Small tiles: the score sits on a shade along the bottom instead */
   .cell.small .bug { left: 0; right: 0; top: auto; bottom: 0; height: 44px; border-radius: 0; border: 0;
     padding: 12px 12px 0; gap: 10px; font-size: 13px; backdrop-filter: none; box-shadow: none;
@@ -57,7 +57,7 @@
   .cell.small .bug .clk { margin-left: auto; }
 
   .tag { position: absolute; left: 10px; top: 10px; height: 24px; border-radius: 12px; padding: 0 10px;
-    display: none; align-items: center; font-size: 11px; font-weight: 600; color: #ffd60a; pointer-events: none; }
+    display: none; align-items: center; font-size: 11px; font-weight: 600; color: var(--accent); pointer-events: none; }
   .cell.next .tag { display: flex; }
 
   .acts { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px;
@@ -280,7 +280,7 @@
     .load .league { animation: none; }
     .load { transition: none; }
     .fade, .sw, .sw::after { transition: none; }
-    .bug b.flash, .g .sc.flash { animation: none; outline: 2px solid #ffd60a; }
+    .bug b.flash, .g .sc.flash { animation: none; outline: 2px solid var(--accent); }
   }
 </style>
 </head>
