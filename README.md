@@ -147,7 +147,9 @@ On the app:
 On the web remote:
 - **On your Mac** mirrors what's on screen. Tap a tile to hear it (with one big window it also
   becomes the big one); press and hold to close it.
-- **1 big / Equal** changes the view for the number of games showing; **Mute** silences everything.
+- The three view buttons, the same as Clutch's control bar: one game, one big window plus small
+  ones, or equal tiles.
+- **Mute** silences everything. It then reads **Unmute**, which brings back the most recent game.
 - Tap any game in the list to watch it on your Mac with its sound.
 
 ### Codes and safety

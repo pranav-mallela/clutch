@@ -67,7 +67,10 @@
   .seg { flex: 1; display: flex; background: var(--card); border-radius: 10px; padding: 2px; }
   .seg button { flex: 1; height: 34px; border-radius: 8px; color: #d1d1d6; font-size: 14px; font-weight: 500; }
   .seg button.sel { background: rgba(255,255,255,.22); color: #fff; }
-  .seg.off { opacity: .4; pointer-events: none; }
+  .seg button:disabled { opacity: .4; }
+  .seg svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round;
+    stroke-linejoin: round; vertical-align: middle; }
+  .pill:disabled { opacity: .4; }
   .pill { height: 38px; padding: 0 16px; border-radius: 10px; background: var(--card); font-size: 14px; font-weight: 500; }
   .tip { color: var(--faint); font-size: 12px; margin: 8px 4px 0; }
 
@@ -117,7 +120,11 @@
   <div class="sec">On your Mac</div>
   <div class="screen" id="screen"></div>
   <div class="controls">
-    <div class="seg" id="viewSeg"><button data-v="speaker">1 big</button><button data-v="gallery">Equal</button></div>
+    <div class="seg" id="viewSeg">
+      <button data-v="one" aria-label="One game"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/></svg></button>
+      <button data-v="speaker" aria-label="One big window, the rest small"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14M15 12h6"/></svg></button>
+      <button data-v="gallery" aria-label="Equal tiles"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14M3 12h18"/></svg></button>
+    </div>
     <button class="pill" id="muteBtn">Mute</button>
   </div>
   <div class="tip" id="tip"></div>
@@ -225,7 +232,7 @@ function renderScreen() {
     const cols = g ? g.cols : `repeat(${Math.ceil(Math.sqrt(cells.length))}, 1fr)`;
     const rows = g ? g.rows : `repeat(${Math.ceil(cells.length / Math.ceil(Math.sqrt(cells.length)))}, 1fr)`;
     s.style.gridTemplateColumns = cols; s.style.gridTemplateRows = rows;
-    const big = state.view === 'speaker' && cells.length > 1;
+    const big = state.view === 'speaker' && state.layout !== '1' && cells.length > 1;
     s.innerHTML = cells.map((c, i) => {
       const slot = g && g.slots[i];
       const pos = slot ? `grid-column:${slot[0]};grid-row:${slot[1]}` : '';
@@ -239,11 +246,22 @@ function renderScreen() {
         <div class="st${gm.state === 'in' ? ' live' : ''}">${esc(gm.status)}</div></div>`;
     }).join('');
   }
-  const multi = shown.length > 1 && !!state.view;
-  $('viewSeg').classList.toggle('off', !multi);
-  document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('sel', b.dataset.v === state.view));
-  $('muteBtn').textContent = cells.some(c => c.audio) ? 'Mute' : 'Muted';
-  $('tip').textContent = shown.length ? 'Tap a game to hear it and make it big. Press and hold to close it.' : '';
+  // One game, 1 big + small, equal: like Clutch's control bar. From one game, the other two go back to two games.
+  const single = state.layout === '1', multi = single || (shown.length > 1 && !!state.view);
+  const current = single ? 'one' : state.view;
+  document.querySelectorAll('#viewSeg button').forEach(b => {
+    b.classList.toggle('sel', b.dataset.v === current);
+    b.disabled = b.dataset.v === 'one' ? !shown.length : !multi;
+    b.setAttribute('aria-pressed', b.dataset.v === current);
+  });
+  // Mute silences everything; Unmute brings back the most recent game (the first one shown)
+  const listening = cells.some(c => c.audio), latest = shown.find(c => c.game);
+  $('muteBtn').textContent = listening || !latest ? 'Mute' : 'Unmute';
+  $('muteBtn').disabled = !listening && !latest;
+  const bigView = state.view === 'speaker' && !single;
+  $('tip').textContent = !shown.length ? ''
+    : bigView ? 'Tap a game to hear it and make it big. Press and hold to close it.'
+    : 'Tap a game to hear it. Press and hold to close it.';
 }
 
 function teamRow(g, side, lose) {
@@ -280,7 +298,7 @@ $('games').addEventListener('click', e => {
   const card = e.target.closest('.g');
   if (card) cmd({ action: 'open', espnId: card.dataset.id }, card);
 });
-// Tiles: tap to hear it and make it big, press and hold to close it
+// Tiles: tap to hear it (and with a big window, make it big), press and hold to close it
 let hold = null, held = false;
 $('screen').addEventListener('pointerdown', e => {
   const t = e.target.closest('.tile[data-id]');
@@ -296,9 +314,18 @@ $('screen').addEventListener('click', e => {
 $('screen').addEventListener('contextmenu', e => e.preventDefault());
 $('viewSeg').addEventListener('click', e => {
   const b = e.target.closest('button');
-  if (b) cmd({ action: 'view', view: b.dataset.v });
+  if (!b || b.disabled) return;
+  const v = b.dataset.v;
+  if (v === 'one') cmd({ action: 'layout', layout: '1' });
+  else if (state && state.layout === '1') cmd({ action: 'layout', layout: v === 'gallery' ? '2g' : '2s' });
+  else cmd({ action: 'view', view: v });
 });
-$('muteBtn').onclick = () => cmd({ action: 'muteAll' });
+$('muteBtn').onclick = () => {
+  const cells = (state && state.cells) || [];
+  const latest = cells.find(c => c.loaded && c.game);
+  if (cells.some(c => c.audio) || !latest) cmd({ action: 'muteAll' });
+  else cmd({ action: 'listen', espnId: latest.game.espnId });
+};
 $('unpair').onclick = () => { localStorage.removeItem(KEY); token = ''; showPair(); };
 
 // --- Start -----------------------------------------------------------------
