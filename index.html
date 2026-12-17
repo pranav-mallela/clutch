@@ -540,6 +540,7 @@ function applyMute(c) {
 
 function setMuted(c, muted) {
   c.muted = muted;
+  if (!muted) c.heardAt = Date.now();   // for Unmute: brings back the game you heard last
   if (!muted && state.exclusive) {
     cells.forEach(o => { if (o !== c && !o.muted) { o.muted = true; applyMute(o); updateBug(o); } });
   }
@@ -1048,6 +1049,13 @@ window.addEventListener('keydown', e => {
 });
 // Keys pressed while a game page has the focus (main.js passes these on)
 if (window.mvEvents) window.mvEvents.onKey(k => shortcut(k.key, k.meta, false));
+// Unmute (from a phone): the game you heard last, else the big window
+function unmuteLast() {
+  const shown = cells.filter(c => c.url);
+  if (!shown.length) return;
+  const last = shown.reduce((a, b) => ((b.heardAt || 0) > (a.heardAt || 0) ? b : a));
+  setMuted(last.heardAt ? last : bigCell(), false);
+}
 function muteAll() { cells.forEach(c => { if (!c.muted) { c.muted = true; applyMute(c); updateBug(c); } }); showCapsule(); renderDrawer(); }
 
 // --- Scores drawer ----------------------------------------------------------
@@ -1262,6 +1270,7 @@ if (window.mvRemote) window.mvRemote.onCommand(cmd => {
   } else if (cmd.action === 'view') setViewNow(cmd.view);
   else if (cmd.action === 'layout') setLayout(cmd.layout);
   else if (cmd.action === 'muteAll') muteAll();
+  else if (cmd.action === 'unmute') unmuteLast();
   showCapsule();
   renderDrawer();
 });
