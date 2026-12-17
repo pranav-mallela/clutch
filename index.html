@@ -753,7 +753,19 @@ function growTo(n) {
 }
 
 // Layout picks: '1', '2s' (2 games, 1 big + 1), '3g' (3 games, equal), or 'grid'
+// Switching to one game, or from equal tiles or a grid to one big window: the game you're
+// hearing takes the big spot; with the sound off, the one you heard last.
+const isBigView = () => { const n = state.layout; return !!layoutFor(n) && n !== '1' && viewFor(n) !== 'gallery'; };
+function promoteHeard() {
+  const c = cells.find(c => c.url && !c.muted) ||
+    cells.filter(c => c.url && c.heardAt).sort((a, b) => b.heardAt - a.heardAt)[0];
+  if (c) touch(c);   // the most recent game goes in the big window (and stays when cells go)
+}
 function setLayout(v) {
+  if (v !== 'grid') {
+    const n = v[0], toBig = n !== '1' && (v[1] ? v[1] === 's' : viewFor(n) !== 'gallery');
+    if (n === '1' || (toBig && !isBigView())) promoteHeard();
+  }
   if (v === 'grid') {
     state.layout = '';
     Object.assign(state, gridFor(cells.length));
@@ -772,6 +784,7 @@ function setLayout(v) {
 function setViewNow(view) {
   const n = state.layout;
   if (!layoutFor(n) || n === '1') return;
+  if (view === 'speaker' && !isBigView()) promoteHeard();
   setView(n, view);
   applyGrid();
   save();
