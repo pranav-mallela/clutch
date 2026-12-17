@@ -3,7 +3,7 @@ const path = require('path');
 const { fill, control } = require('./fill');
 const adblock = require('./adblock');
 const remote = require('./remote');
-const { todaysGames, getSettings, writeConfig } = require('./games');
+const { todaysGames, getSettings, writeConfig, getLeagueLogo } = require('./games');
 
 // The app is called Clutch. Keep using the data folder from when it was "multiview",
 // so saved layout, site sign-ins and ad-blocker lists carry over.
@@ -85,7 +85,7 @@ ipcMain.handle('mv-fill', (e, id, on) => {
 });
 // Today's NBA games, with links built from config.json
 ipcMain.handle('mv-games', async (e, opts) => {
-  try { return { games: await todaysGames({ all: !!(opts && opts.all) }) }; }
+  try { const games = await todaysGames({ all: !!(opts && opts.all) }); return { games, leagueLogo: getLeagueLogo() }; }
   catch (e) { return { error: e.message }; }
 });
 // Settings panel: read and save config.json

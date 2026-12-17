@@ -239,13 +239,19 @@
     justify-content: center; gap: 18px; text-align: center; padding: 24px; opacity: 0; pointer-events: none;
     transition: opacity .45s ease; }
   .cell.loading .load { opacity: 1; pointer-events: auto; }
-  .load .teams { display: flex; align-items: center; gap: 22px; font-size: 15px; font-weight: 600; color: var(--dim); }
-  .load .teams img { width: 72px; height: 72px; object-fit: contain; }
-  .load .who { font-size: 22px; font-weight: 700; letter-spacing: -.01em; color: var(--text); }
-  .cell.small .load .teams img, body.multi .load .teams img { width: 44px; height: 44px; }
-  .cell.small .load .who, body.multi .load .who { font-size: 15px; }
+  .load .league { width: 150px; height: 150px; object-fit: contain; animation: breathe 2.6s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: .55; transform: scale(.96); } }
+  .load .who { display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 700;
+    letter-spacing: -.01em; color: var(--text); }
+  .load .who img { width: 34px; height: 34px; object-fit: contain; }
+  .load .who span { color: var(--dim); font-weight: 500; }
+  .load .stat { display: flex; align-items: center; gap: 10px; }
+  body.multi .load .league { width: 96px; height: 96px; }
+  .cell.small .load .league { width: 64px; height: 64px; }
+  .cell.small .load .who, body.multi .load .who { font-size: 15px; gap: 8px; }
+  .cell.small .load .who img, body.multi .load .who img { width: 24px; height: 24px; }
   .cell.small .load { gap: 10px; }
-  .spin { width: 26px; height: 26px; border-radius: 50%; border: 3px solid rgba(255,255,255,.14);
+  .spin { width: 15px; height: 15px; flex: none; border-radius: 50%; border: 2px solid rgba(255,255,255,.16);
     border-top-color: var(--text); animation: spin .9s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .load .lmsg { margin: 0; font-size: 13px; color: var(--dim); max-width: 340px; line-height: 1.5; }
@@ -256,6 +262,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .spin { animation-duration: 2.4s; }
+    .load .league { animation: none; }
     .load { transition: none; }
     .fade, .sw, .sw::after { transition: none; }
     .bug b.flash, .g .sc.flash { animation: none; outline: 2px solid #ffd60a; }
@@ -403,7 +410,8 @@ let cells = [];          // { el, wv, muted, url, label, game, ... }
 let remoteInfo = { enabled: false };   // phone remote status (remote.js)
 let pubTimer = null;                   // batches state updates to the phone
 const MAX_GAMES = 4;     // games shown at most; past this, a new pick replaces the least recent
-let sbGames = [];        // tonight's games, from the last score refresh
+let sbGames = [];
+let leagueLogo = '';     // the NBA logo for loading screens, from ESPN's scoreboard (games.js)        // tonight's games, from the last score refresh
 let config = { gameUrl: '', includeFinished: false };   // config.json, via the main process
 
 function save() {
@@ -442,9 +450,12 @@ const LOAD_HINT = 8000, LOAD_GIVE_UP = 30000;
 function startLoading(c) {
   const g = c.game;
   const logo = p => (g && g[p + 'Logo'] ? `<img src="${esc(g[p + 'Logo'])}" alt="">` : '');
-  c.loadEl.querySelector('.teams').innerHTML = g
-    ? `${logo('away')}<span>at</span>${logo('home')}` : '';
-  c.loadEl.querySelector('.who').textContent = g ? `${g.awayName} at ${g.homeName}` : hostOf(c.url);
+  const league = c.loadEl.querySelector('.league');
+  if (leagueLogo && league.getAttribute('src') !== leagueLogo) league.src = leagueLogo;
+  league.hidden = !leagueLogo;
+  league.alt = leagueLogo ? 'NBA' : '';
+  c.loadEl.querySelector('.who').innerHTML = g
+    ? `${logo('away')}${esc(g.awayName)} <span>at</span> ${esc(g.homeName)}${logo('home')}` : esc(hostOf(c.url));
   c.loading = true;
   c.loadStart = Date.now();
   c.fillState = '';
@@ -533,10 +544,9 @@ function makeCell(saved) {
     <webview partition="${PARTITION}" allowpopups="false"></webview>
     <div class="ring"></div>
     <div class="load" role="status">
-      <div class="teams"></div>
+      <img class="league" alt="" hidden>
       <div class="who"></div>
-      <div class="spin" aria-hidden="true"></div>
-      <p class="lmsg"></p>
+      <div class="stat"><div class="spin" aria-hidden="true"></div><p class="lmsg"></p></div>
       <button class="lshow" hidden>Show page</button>
     </div>
     <div class="bug glass" hidden></div>
@@ -1053,6 +1063,7 @@ async function refreshScores() {
     return;
   }
   sbGames = r.games;
+  if (r.leagueLogo) leagueLogo = r.leagueLogo;
   if (!sbGames.length) $('drBody').innerHTML = '<div class="dr-empty">No games tonight</div>';
   const changed = {};
   for (const g of sbGames) {

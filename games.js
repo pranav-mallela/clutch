@@ -55,6 +55,9 @@ async function todaysGames({ all = false } = {}) {
   const res = await fetch(SCOREBOARD);
   if (!res.ok) throw new Error('Scoreboard request failed (' + res.status + ')');
   const data = await res.json();
+  // The league's logo for the loading screen: the dark-background version if ESPN has one
+  const logos = ((data.leagues || [])[0] || {}).logos || [];
+  leagueLogo = (logos.find(l => (l.rel || []).includes('dark')) || logos[0] || {}).href || leagueLogo;
   const date = (data.day && data.day.date) || new Date().toISOString().slice(0, 10);
 
   const order = { in: 0, pre: 1, post: 2 };
@@ -86,4 +89,5 @@ async function todaysGames({ all = false } = {}) {
   return games;
 }
 
-module.exports = { todaysGames, getSettings, writeConfig };
+let leagueLogo = '';   // from the last scoreboard, served live by ESPN like the team logos
+module.exports = { todaysGames, getSettings, writeConfig, getLeagueLogo: () => leagueLogo };
