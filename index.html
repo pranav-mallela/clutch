@@ -217,6 +217,19 @@
   #palette { position: fixed; left: 50%; top: 150px; transform: translate(-50%, -8px); width: 620px; border-radius: 18px;
     overflow: hidden; z-index: 30; background: rgba(30,30,32,.82); opacity: 0; pointer-events: none; }
   #palette.open { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+
+  /* Pair your phone: comes up when Clutch opens */
+  #pair { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -48%); width: 400px; border-radius: 22px;
+    z-index: 30; background: rgba(30,30,32,.84); padding: 22px 26px 18px; text-align: center; opacity: 0; pointer-events: none; }
+  #pair.open { opacity: 1; transform: translate(-50%, -50%); pointer-events: auto; }
+  #pair .x { position: absolute; right: 14px; top: 14px; }
+  #pair p { margin: 6px 0 0; color: var(--dim); font-size: 13px; line-height: 1.5; }
+  #pair .qr { width: 232px; height: 232px; margin: 18px auto 14px; border-radius: 16px; background: #fff; padding: 8px; display: block; }
+  #pair .code { font: 700 30px ui-monospace, Menlo, monospace; letter-spacing: .18em; margin: 4px 0 2px; user-select: text; }
+  #pair .url { font: 12px ui-monospace, Menlo, monospace; color: var(--text); user-select: text; }
+  #pair .row { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
+  #pair .row .grow { flex: 1; text-align: left; font-size: 12px; color: var(--dim); display: flex; align-items: center; gap: 8px; }
+  #pair .err { color: #ff6961; }
   .pq { display: flex; align-items: center; gap: 12px; padding: 0 18px; height: 60px; border-bottom: 1px solid rgba(255,255,255,.08); }
   .pq svg { color: var(--dim); stroke-width: 2; }
   .pq input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 18px; user-select: text; }
@@ -345,6 +358,7 @@
           <button class="rm-link" id="rmNew">New code</button></div>
       </div>
       <div class="rm-err" id="rmErr" hidden></div>
+      <div class="ln"><span>Show pairing code at launch</span><button class="sw" role="switch" data-k="pairAtLaunch" aria-label="Show pairing code at launch"></button></div>
       <div class="ln" id="rmDevRow" hidden><span id="rmDevices"></span><button class="rm-link" id="rmForget">Unpair all</button></div>
     </div>
   </div>
@@ -365,6 +379,26 @@
     <div class="file" id="setFile"></div>
   </div>
 </section>
+
+<div id="pair" class="glass fade" role="dialog" aria-label="Pair your phone">
+  <button class="x" id="pairClose" aria-label="Close"></button>
+  <h2 class="h2">Pair your phone</h2>
+  <div id="pairOn">
+    <p>Scan with your iPhone camera to pick games and switch the sound from your phone.</p>
+    <img class="qr" id="pairQr" alt="Code to scan with your phone">
+    <p>Or open <span class="url" id="pairUrl"></span> and enter</p>
+    <div class="code" id="pairCode"></div>
+  </div>
+  <div id="pairOff" hidden>
+    <p id="pairOffMsg"></p>
+    <div class="btns" style="justify-content: center"><button class="btn pri" id="pairTurnOn">Turn on remote control</button></div>
+  </div>
+  <div class="row">
+    <span class="grow"><button class="sw" role="switch" data-k="pairAtLaunch" aria-label="Show at launch"></button>Show at launch</span>
+    <button class="btn" id="pairNew">New code</button>
+    <button class="btn pri" id="pairDone">Done</button>
+  </div>
+</div>
 
 <div id="palette" class="glass fade" role="dialog" aria-label="Quick jump">
   <div class="pq"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
@@ -407,7 +441,7 @@ let state;
 try { state = JSON.parse(localStorage.getItem('multiview')); } catch (e) {}
 if (!state || !state.cells) state = { cols: 2, rows: 2, cells: [] };
 // Settings kept with the layout (older saves won't have them)
-state = { exclusive: true, followBig: true, scoreBug: 'compact', hideAfter: 2, flash: true, fill: true, ...state };
+state = { exclusive: true, followBig: true, scoreBug: 'compact', hideAfter: 2, flash: true, fill: true, pairAtLaunch: true, ...state };
 let cells = [];          // { el, wv, muted, url, label, game, ... }
 let remoteInfo = { enabled: false };   // phone remote status (remote.js)
 let pubTimer = null;                   // batches state updates to the phone
@@ -856,7 +890,7 @@ function updateBug(c) {
 
 // --- Controls: show on activity, hide when still --------------------------
 let chromeTimer, overCapsule = false, hoverCell = null;
-function panelOpen() { return $('drawer').classList.contains('open') || $('sheet').classList.contains('open') || $('palette').classList.contains('open'); }
+function panelOpen() { return ['drawer', 'sheet', 'palette', 'pair'].some(id => $(id).classList.contains('open')); }
 function setChrome(on) {
   if (document.body.classList.contains('chrome') === on) return;
   document.body.classList.toggle('chrome', on);
@@ -961,19 +995,19 @@ function syncWindowButtons() {
 }
 function syncPanels() {
   syncWindowButtons();
-  const sheet = $('sheet').classList.contains('open'), pal = $('palette').classList.contains('open');
+  const dim = ['sheet', 'palette', 'pair'].some(id => $(id).classList.contains('open'));
   document.body.classList.toggle('panel', panelOpen());
-  document.body.classList.toggle('dim', sheet || pal);
+  document.body.classList.toggle('dim', dim);
   activity();
 }
 function openDrawer(on) {
-  if (on) { $('sheet').classList.remove('open'); $('palette').classList.remove('open'); }
+  if (on) { $('sheet').classList.remove('open'); $('palette').classList.remove('open'); $('pair').classList.remove('open'); }
   $('drawer').classList.toggle('open', on);
   syncPanels();
 }
 function openSheet(on) {
   if (on) {
-    $('drawer').classList.remove('open'); $('palette').classList.remove('open');
+    $('drawer').classList.remove('open'); $('palette').classList.remove('open'); $('pair').classList.remove('open');
     $('shMain').hidden = false; $('shLink').hidden = true;
     syncSheet();
   }
@@ -981,7 +1015,7 @@ function openSheet(on) {
   syncPanels();
 }
 function openPalette(on) {
-  if (on) { $('drawer').classList.remove('open'); $('sheet').classList.remove('open'); }
+  if (on) { $('drawer').classList.remove('open'); $('sheet').classList.remove('open'); $('pair').classList.remove('open'); }
   $('palette').classList.toggle('open', on);
   syncPanels();
   if (on) { $('pInput').value = ''; pSel = 0; renderPalette(); setTimeout(() => $('pInput').focus(), 0); }
@@ -989,7 +1023,7 @@ function openPalette(on) {
 }
 function closePanels() {
   if (!panelOpen()) return false;
-  ['drawer', 'sheet', 'palette'].forEach(id => $(id).classList.remove('open'));
+  ['drawer', 'sheet', 'palette', 'pair'].forEach(id => $(id).classList.remove('open'));
   syncPanels();
   return true;
 }
@@ -1247,9 +1281,55 @@ function renderRemote(info) {
   $('rmDevRow').hidden = !n;
   $('rmDevices').textContent = n === 1 ? '1 phone paired' : n + ' phones paired';
   syncSheet();
+  renderPair();
 }
+
+// --- Pair your phone (comes up when Clutch opens) ---------------------------------
+let pairedAtOpen = -1, pairPoll = null;   // phones paired when the card opened: one more closes it
+function renderPair() {
+  const on = remoteInfo.enabled && remoteInfo.running;
+  $('pairOn').hidden = !on;
+  $('pairOff').hidden = on;
+  $('pairNew').hidden = !on;
+  if (on) {
+    $('pairQr').src = remoteInfo.qr || '';
+    $('pairUrl').textContent = (remoteInfo.pairUrl || '').replace(/\/\?code=.*$/, '');
+    $('pairCode').textContent = remoteInfo.code || '';
+  }
+  $('pairOffMsg').textContent = remoteInfo.error ? "Couldn't start the remote: " + remoteInfo.error
+    : 'Remote control is off. Turn it on to control Clutch from your phone, on the same Wi-Fi.';
+  $('pairOffMsg').classList.toggle('err', !!remoteInfo.error);
+  $('pairTurnOn').textContent = remoteInfo.error ? 'Try again' : 'Turn on remote control';
+  const n = (remoteInfo.devices || []).length;
+  if ($('pair').classList.contains('open') && pairedAtOpen >= 0 && n > pairedAtOpen) {
+    openPair(false);
+    toast('Phone paired');
+  }
+}
+function openPair(on) {
+  if (on) {
+    ['drawer', 'sheet', 'palette'].forEach(id => $(id).classList.remove('open'));
+    pairedAtOpen = (remoteInfo.devices || []).length;
+    renderPair();
+  }
+  $('pair').classList.toggle('open', on);
+  syncPanels();
+  // While it's open, check for a newly paired phone (and a fresh code) every 2 s
+  clearInterval(pairPoll);
+  if (on && window.mvRemote) pairPoll = setInterval(async () => {
+    if (!$('pair').classList.contains('open')) return clearInterval(pairPoll);
+    renderRemote(await window.mvRemote.info());
+  }, 2000);
+}
+$('pairClose').innerHTML = svg('close');
+$('pairClose').onclick = $('pairDone').onclick = () => openPair(false);
+$('pairTurnOn').onclick = async () => renderRemote(await window.mvRemote.set(true));
+$('pairNew').onclick = async () => renderRemote(await window.mvRemote.newCode());
 if (window.mvRemote) {
-  window.mvRemote.info().then(renderRemote);
+  window.mvRemote.info().then(info => {
+    renderRemote(info);
+    if (state.pairAtLaunch !== false) openPair(true);   // first thing at launch (Settings > Phone remote)
+  });
   window.mvRemote.onInfo(renderRemote);
   $('rmNew').onclick = async () => renderRemote(await window.mvRemote.newCode());
   $('rmForget').onclick = async () => renderRemote(await window.mvRemote.forget());

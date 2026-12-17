@@ -138,8 +138,9 @@ On the app:
 
 ### Web remote (any phone)
 
-1. In Clutch, open Settings (⌘,) and find **Phone remote**. It shows a QR code, an address
-   and a 6-digit code.
+1. When Clutch opens, a **Pair your phone** card shows a QR code, an address and a 6-digit code
+   (it closes by itself once a phone pairs). Later, find the same in Settings (⌘,) → **Phone remote**.
+   Turn off **Show at launch** on the card, or **Show pairing code at launch** in Settings, to skip it.
 2. Scan the QR code with your phone's camera and open the link. It pairs by itself.
    Or open the address in the browser and type the code.
 3. On an iPhone, tap Share in Safari, then **Add to Home Screen**. The remote then opens full screen like an app.
