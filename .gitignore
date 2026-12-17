@@ -1,0 +1,5 @@
+node_modules/
+# Your personal settings (created from config.example.json); not shared
+config.json
+*.tmp
+.DS_Store

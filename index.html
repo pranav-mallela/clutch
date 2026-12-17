@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Clutch</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: #ddd;
+    font: 12px -apple-system, Segoe UI, sans-serif; overflow: hidden; }
+  #toolbar { height: 32px; display: flex; align-items: center; gap: 10px;
+    padding: 0 8px; background: #1b1b1b; border-bottom: 1px solid #333; }
+  #toolbar.hidden { display: none; }
+  #toolbar input[type=number] { width: 44px; }
+  button, input, select { font: inherit; }
+  select { background: #2c2c2c; color: #ddd; border: 1px solid #444; border-radius: 4px; }
+  button { background: #2c2c2c; color: #ddd; border: 1px solid #444;
+    border-radius: 4px; padding: 2px 8px; cursor: pointer; }
+  button:hover { background: #3a3a3a; }
+  button.on { background: #1f6f3f; border-color: #2fa05e; }
+  #main { display: flex; height: calc(100% - 33px); }
+  #main.full { height: 100%; }
+  #grid { display: grid; gap: 2px; flex: 1; min-width: 0; height: 100%; background: #000; }
+
+  /* Sidebar: today's games with live scores */
+  #sidebar { flex: 0 0 236px; display: flex; flex-direction: column; min-height: 0;
+    background: #111; border-right: 1px solid #2a2a2a; }
+  #sidebar.collapsed { flex-basis: 22px; }
+  #sidebar.collapsed .sb-body, #sidebar.collapsed .sb-title { display: none; }
+  .sb-head { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 8px;
+    border-bottom: 1px solid #2a2a2a; }
+  #sidebar.collapsed .sb-head { flex-direction: column; padding: 6px 0; border: 0; }
+  .sb-title { flex: 1; font-weight: 600; color: #eee; }
+  .sb-title small { font-weight: 400; color: #888; margin-left: 4px; }
+  #sbToggle { padding: 0 5px; line-height: 16px; }
+  .sb-tab { display: none; writing-mode: vertical-rl; color: #888; cursor: pointer;
+    letter-spacing: 1px; margin-top: 8px; }
+  #sidebar.collapsed .sb-tab { display: block; }
+  .sb-body { flex: 1; overflow-y: auto; padding: 4px 6px 10px; }
+  .sb-sec { color: #888; font-size: 10px; text-transform: uppercase; letter-spacing: 1px;
+    margin: 10px 2px 4px; }
+  .g { background: #1a1a1a; border: 1px solid #262626; border-left: 3px solid transparent;
+    border-radius: 5px; padding: 5px 7px; margin-bottom: 5px; cursor: pointer; }
+  .g:hover { background: #222; border-color: #333; }
+  .g.ingrid { border-left-color: #2fa05e; }
+  .g.audio .st::after { content: '  🔊'; }
+  .cell.next .bar .label { color: #d9a441; }
+  .cell.next .bar .label::after { content: ' · next out'; color: #d9a441; }
+  .g .t { display: flex; align-items: center; gap: 6px; height: 20px; }
+  .g img { width: 18px; height: 18px; object-fit: contain; }
+  .g .ab { font-weight: 600; width: 34px; color: #ddd; }
+  .g .rec { color: #777; font-size: 10px; flex: 1; }
+  .g .sc { font-weight: 700; font-size: 14px; min-width: 26px; text-align: right;
+    font-variant-numeric: tabular-nums; color: #eee; border-radius: 3px; padding: 0 2px; }
+  .g.post .t.lose .ab, .g.post .t.lose .sc { color: #777; }
+  .g .st { font-size: 11px; color: #999; margin-top: 2px; }
+  .g.live .st { color: #ff6b6b; }
+  .g.live .st::before { content: '● '; }
+  .g .sc.flash { animation: flash 2.5s ease-out; }
+  @keyframes flash { 0% { background: #f5c518; color: #000; } 100% { background: transparent; } }
+  .sb-empty { color: #777; padding: 12px 4px; }
+
+  /* Settings dialog */
+  #settings { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none;
+    align-items: center; justify-content: center; z-index: 1000; }
+  #settings.open { display: flex; }
+  .set-box { width: min(640px, 92vw); background: #1a1a1a; border: 1px solid #333;
+    border-radius: 10px; padding: 18px 20px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+  .set-box h2 { margin: 0 0 14px; font-size: 16px; color: #eee; }
+  .set-box label.f { display: block; color: #bbb; margin: 12px 0 5px; font-weight: 600; }
+  .set-box input[type=text] { width: 100%; background: #0d0d0d; color: #eee; border: 1px solid #3a3a3a;
+    border-radius: 5px; padding: 7px 9px; font: 12px ui-monospace, Menlo, monospace; }
+  .set-help { color: #888; margin-top: 6px; line-height: 1.5; }
+  .chip { display: inline-block; background: #262626; border: 1px solid #3a3a3a; border-radius: 4px;
+    padding: 0 5px; margin: 2px 2px 0 0; font: 11px ui-monospace, Menlo, monospace; color: #ddd; cursor: pointer; }
+  .chip:hover { background: #333; }
+  .set-preview { margin-top: 8px; color: #9fd3b0; font: 11px ui-monospace, Menlo, monospace;
+    word-break: break-all; min-height: 14px; }
+  .set-row { display: flex; align-items: center; gap: 8px; margin-top: 14px; color: #ccc; }
+  .set-actions { display: flex; gap: 8px; margin-top: 18px; align-items: center; }
+  .set-actions .grow { flex: 1; }
+  .set-msg { color: #888; }
+  .set-msg.err { color: #ff6b6b; }
+  .set-file { color: #666; font-size: 11px; margin-top: 10px; word-break: break-all; }
+  button.primary { background: #1f6f3f; border-color: #2fa05e; color: #fff; }
+  .cell { display: flex; flex-direction: column; min-width: 0; min-height: 0;
+    background: #000; outline: 1px solid #222; }
+  .bar { display: flex; gap: 4px; padding: 2px; background: #151515; }
+  .bar.hidden { display: none; }
+  .bar input { flex: 1; min-width: 0; background: #0d0d0d; color: #ddd;
+    border: 1px solid #333; border-radius: 3px; padding: 1px 6px; }
+  .bar .label { align-self: center; padding: 0 4px; color: #9fd3b0; white-space: nowrap;
+    max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+  .bar .label:empty { display: none; }
+  .bar input.vol { flex: 0 0 70px; padding: 0; accent-color: #2fa05e; }
+  .bar button:disabled { opacity: .35; cursor: default; }
+  webview { flex: 1; min-height: 0; background: #000; }
+  .cell.audio { outline: 2px solid #2fa05e; }
+</style>
+</head>
+<body>
+<div id="toolbar">
+  <button id="games" title="Open one cell per live or upcoming NBA game. The link comes from gameUrl in config.json">Today's games</button>
+  <label title="Load all of today's games each time the app starts (otherwise pick them from the sidebar)"><input id="autoGames" type="checkbox"> On start</label>
+  <span id="gamesMsg" style="color:#888"></span>
+  <span>Layout</span>
+  <select id="layout" title="Today's games picks this for you">
+    <option value="1">1 game</option>
+    <option value="2s">2 games · 1 big + 1</option>
+    <option value="2g">2 games · equal</option>
+    <option value="3s">3 games · 1 big + 2</option>
+    <option value="3g">3 games · equal</option>
+    <option value="4s">4 games · 1 big + 3</option>
+    <option value="4g">4 games · equal</option>
+    <option value="">Grid (columns × rows)</option>
+  </select>
+  <button id="viewBtn" title="For this number of games: switch between one big window and equal tiles"></button>
+  <span id="gridCtl"><span>Columns</span> <input id="cols" type="number" min="1" max="6">
+  <span>Rows</span> <input id="rows" type="number" min="1" max="6"></span>
+  <label><input id="exclusive" type="checkbox" checked> One audio at a time</label>
+  <label title="Blocks ad and tracker requests and hides ad slots"><input id="adblock" type="checkbox"> Block ads</label>
+  <span id="adcount" style="color:#888"></span>
+  <button id="muteAll">Mute all</button>
+  <button id="toggleBars">Hide cell bars</button>
+  <button id="openSettings" title="Settings: game link and options">⚙ Settings</button>
+  <button id="toggleToolbar">Hide this bar (Ctrl+H)</button>
+  <span style="margin-left:auto;color:#888">Green outline = audio on</span>
+</div>
+<div id="settings" role="dialog" aria-label="Settings">
+  <div class="set-box">
+    <h2>Settings</h2>
+    <label class="f" for="setUrl">Game link</label>
+    <input type="text" id="setUrl" spellcheck="false" placeholder="https://…">
+    <div class="set-help">Opened for each game you pick. Click a placeholder to insert it:
+      <span class="chip" data-ph="{home}" title="Home team name, lower case (76ers, knicks)">{home}</span>
+      <span class="chip" data-ph="{away}" title="Away team name, lower case">{away}</span>
+      <span class="chip" data-ph="{homeCode}" title="Home team code, lower case (phi, nyk)">{homeCode}</span>
+      <span class="chip" data-ph="{awayCode}" title="Away team code, lower case">{awayCode}</span>
+      <span class="chip" data-ph="{date}" title="Game day, YYYY-MM-DD">{date}</span>
+      <span class="chip" data-ph="{espnId}" title="ESPN game ID">{espnId}</span>
+    </div>
+    <div class="set-preview" id="setPreview"></div>
+    <label class="set-row"><input type="checkbox" id="setFinished"> Include finished games in Today's games</label>
+    <div class="set-actions">
+      <button id="setDefault" title="NBA.com / League Pass">Use League Pass link</button>
+      <span class="set-msg grow" id="setMsg"></span>
+      <button id="setCancel">Cancel</button>
+      <button id="setSave" class="primary">Save</button>
+    </div>
+    <div class="set-file" id="setFile"></div>
+  </div>
+</div>
+<div id="main">
+  <aside id="sidebar">
+    <div class="sb-head">
+      <span class="sb-title">Today's games<small id="sbDate"></small></span>
+      <button id="sbToggle" title="Collapse or expand the games sidebar">«</button>
+      <span class="sb-tab" id="sbTab">SCORES</span>
+    </div>
+    <div class="sb-body" id="sbBody"><div class="sb-empty">Loading scores…</div></div>
+  </aside>
+  <div id="grid"></div>
+</div>
+
+<script>
+const PARTITION = 'persist:multiview'; // keeps your site logins between runs
+const $ = id => document.getElementById(id);
+
+let state;
+try { state = JSON.parse(localStorage.getItem('multiview')); } catch (e) {}
+if (!state || !state.cells) state = { cols: 2, rows: 2, cells: [] };
+let cells = [];          // { el, wv, input, muteBtn, fillBtn, muted }
+let barsHidden = false;
+const MAX_GAMES = 4;     // games shown at most; past this, a new pick replaces the least recent
+let lastCell = null;     // the cell you last clicked
+
+function save() {
+  state.cells = cells.map(c => ({ url: c.url || '', fill: c.fill, label: c.label || '' }));
+  localStorage.setItem('multiview', JSON.stringify(state));
+}
+
+// Fill runs in the main process (fill.js) so it can reach videos inside iframes
+function applyFill(c) {
+  if (!c.ready) return;
+  window.mvFill(c.wv.getWebContentsId(), c.fill).catch(() => {});
+}
+
+// Play/pause and volume act on the cell's main video, even inside iframes (fill.js)
+function control(c, action, value) {
+  if (!c.ready) return Promise.resolve(null);
+  return window.mvControl(c.wv.getWebContentsId(), action, value)
+    .then(st => { showControls(c, st); return st; }, () => null);
+}
+
+function showControls(c, st) {
+  c.playBtn.disabled = c.vol.disabled = !st;
+  if (!st) { c.playBtn.textContent = '▶'; return; }
+  c.playBtn.textContent = st.paused ? '▶' : '⏸';
+  c.playBtn.title = st.paused ? 'Play' : 'Pause';
+  if (!c.dragging) c.vol.value = Math.round(st.volume * 100);
+}
+
+function applyMute(c) {
+  if (!c.ready) return;
+  c.wv.setAudioMuted(c.muted);
+  c.muteBtn.textContent = c.muted ? '🔇' : '🔊';
+  c.muteBtn.classList.toggle('on', !c.muted);
+  c.el.classList.toggle('audio', !c.muted);
+}
+
+function setMuted(c, muted) {
+  c.muted = muted;
+  if (!muted && $('exclusive').checked) {
+    cells.forEach(o => { if (o !== c && !o.muted) { o.muted = true; applyMute(o); } });
+  }
+  applyMute(c);
+  if (!muted) control(c, 'unmute');   // many players autoplay with the video muted
+  if (sbGames.length) renderSidebar(sbGames);   // move the 🔊 marker
+}
+
+function setLabel(c, label, status) {
+  c.label = label || '';
+  c.labelEl.textContent = c.label + (c.label && status ? ' · ' + status : '');
+  c.labelEl.title = c.labelEl.textContent;
+}
+
+function loadUrl(c, url) {
+  url = (url || '').trim();
+  if (!url) return;
+  if (!/^([a-z][a-z0-9+.-]*:\/\/|about:)/i.test(url)) url = 'https://' + url;
+  c.url = url;
+  c.input.value = url;
+  c.wv.src = url;
+  save();
+}
+
+function makeCell(i, saved) {
+  const el = document.createElement('div');
+  el.className = 'cell';
+  el.innerHTML = `
+    <div class="bar${barsHidden ? ' hidden' : ''}">
+      <button class="mute" title="Audio on/off">🔇</button>
+      <button class="play" title="Play/pause" disabled>▶</button>
+      <input class="vol" type="range" min="0" max="100" value="100" title="Volume" disabled>
+      <span class="label"></span>
+      <input class="url" placeholder="Paste video page URL and press Enter">
+      <button class="fill" title="Make the video fill this cell">Fill</button>
+      <button class="reload" title="Reload">⟳</button>
+    </div>
+    <webview partition="${PARTITION}" allowpopups="false"></webview>`;
+  const c = {
+    el, wv: el.querySelector('webview'), input: el.querySelector('.url'),
+    playBtn: el.querySelector('.play'), vol: el.querySelector('.vol'), dragging: false,
+    muteBtn: el.querySelector('.mute'), fillBtn: el.querySelector('.fill'),
+    muted: true, fill: saved ? saved.fill !== false : true, url: '', ready: false,
+    autoplayUntil: 0,   // keep starting the video until then (players often load paused)
+    lastUsed: 0,        // when you last picked this game: sets its place, and the least recent goes first
+    labelEl: el.querySelector('.label')
+  };
+  setLabel(c, saved && saved.label);
+  c.fillBtn.classList.toggle('on', c.fill);
+  el.addEventListener('pointerdown', () => { lastCell = c; }, true);
+  c.wv.addEventListener('focus', () => { lastCell = c; });
+
+  c.wv.addEventListener('dom-ready', () => { c.ready = true; applyMute(c); applyFill(c); });
+  // Players often build the <video> a moment after load, so retry
+  c.wv.addEventListener('did-finish-load', () => {
+    c.autoplayUntil = Date.now() + 30000;   // autoplay: try for 30 s after each page load
+    [1500, 4000, 8000].forEach(t => setTimeout(() => {
+      applyFill(c);
+      control(c, Date.now() < c.autoplayUntil ? 'play' : 'state')
+        .then(() => { if (!c.muted) control(c, 'unmute'); });
+    }, t));
+  });
+  // A game cell keeps its game link (sites like nba.com rewrite the address
+  // after loading, which would drop ?watchLive); other cells remember where they are
+  const navigated = url => { if (!c.label) { c.url = url; save(); } c.input.value = url; };
+  c.wv.addEventListener('did-navigate', e => navigated(e.url));
+  c.wv.addEventListener('did-navigate-in-page', e => { if (e.isMainFrame) navigated(e.url); });
+
+  c.muteBtn.onclick = () => {
+    setMuted(c, !c.muted);
+    if (!c.muted && c.url) { touch(c); arrange(); }   // listening to it makes it the most recent
+  };
+  c.playBtn.onclick = () => { c.autoplayUntil = 0; control(c, 'toggle'); };   // you're in charge now
+  let volBusy = false;
+  c.vol.addEventListener('pointerdown', () => { c.dragging = true; });
+  c.vol.addEventListener('change', () => { c.dragging = false; });
+  c.vol.addEventListener('input', () => {
+    const v = c.vol.value / 100;
+    if (v > 0 && c.muted) setMuted(c, false);   // turning it up means you want to hear it
+    if (volBusy) return;                        // one update in flight at a time
+    volBusy = true;
+    control(c, 'volume', v).finally(() => {
+      volBusy = false;
+      if (Math.abs(c.vol.value / 100 - v) > 0.001) control(c, 'volume', c.vol.value / 100);
+    });
+  });
+  c.fillBtn.onclick = () => { c.fill = !c.fill; c.fillBtn.classList.toggle('on', c.fill); applyFill(c); save(); };
+  el.querySelector('.reload').onclick = () => c.wv.reload();
+  c.input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { setLabel(c, ''); loadUrl(c, c.input.value); }   // typed by hand: no game label
+  });
+
+  if (saved && saved.url) loadUrl(c, saved.url);
+  return c;
+}
+
+// Fixed layouts for 1-4 games. Cell 0 is the first game (live games come first).
+// Two views, like Zoom. Slots are [column, row], filled in order of recency:
+// slot 0 holds the game you picked most recently.
+//   speaker: one big window for the most recent game, the rest small beside it
+//   gallery: equal-size tiles (3 games: two on top, one centred below)
+const VIEWS = {
+  speaker: {
+    1: { cols: '1fr', rows: '1fr', slots: [['1', '1']] },
+    2: { cols: '2fr 1fr', rows: '1fr', slots: [['1', '1'], ['2', '1']] },
+    3: { cols: '2fr 1fr', rows: '1fr 1fr', slots: [['1', '1 / span 2'], ['2', '1'], ['2', '2']] },
+    4: { cols: '3fr 1fr', rows: '1fr 1fr 1fr', slots: [['1', '1 / span 3'], ['2', '1'], ['2', '2'], ['2', '3']] },
+  },
+  gallery: {
+    1: { cols: '1fr', rows: '1fr', slots: [['1', '1']] },
+    2: { cols: '1fr 1fr', rows: '1fr', slots: [['1', '1'], ['2', '1']] },
+    3: { cols: 'repeat(4, 1fr)', rows: '1fr 1fr', slots: [['1 / span 2', '1'], ['3 / span 2', '1'], ['2 / span 2', '2']] },
+    4: { cols: '1fr 1fr', rows: '1fr 1fr', slots: [['1', '1'], ['2', '1'], ['1', '2'], ['2', '2']] },
+  },
+};
+for (const v of Object.values(VIEWS)) for (const L of Object.values(v)) L.count = L.slots.length;
+// Each display size (2, 3, 4) remembers its own view: 'speaker' (1 big + rest small) or 'gallery' (equal)
+const viewFor = n => {
+  const v = (state.views || {})[n] || state.view;   // state.view: the single setting from before
+  return v === 'gallery' ? 'gallery' : 'speaker';
+};
+const layoutFor = n => VIEWS[viewFor(n)][n];
+function setView(n, view) { state.views = { ...(state.views || {}), [n]: view }; }
+
+// Keep the Layout menu, view button and Columns/Rows boxes showing the current setup
+function syncControls() {
+  const n = state.layout, L = layoutFor(n);
+  $('layout').value = !L ? '' : n === '1' ? '1' : n + (viewFor(n) === 'gallery' ? 'g' : 's');
+  $('gridCtl').style.display = L ? 'none' : '';
+  $('cols').value = state.cols;
+  $('rows').value = state.rows;
+  showViewBtn();
+}
+
+// Size the grid for the current layout and view, then place the cells
+function applyGrid() {
+  const L = layoutFor(state.layout);
+  $('grid').style.gridTemplateColumns = L ? L.cols : `repeat(${state.cols}, 1fr)`;
+  $('grid').style.gridTemplateRows = L ? L.rows : `repeat(${state.rows}, 1fr)`;
+  arrange();
+}
+
+// Change how many cells there are without rebuilding: add empty cells, or remove
+// cells (empty ones first, then the least recent games). The rest keep playing.
+function setCellCount(n) {
+  const grid = $('grid');
+  while (cells.length > n) {
+    const out = cells.reduce((a, b) => {
+      if (!!a.url !== !!b.url) return a.url ? b : a;    // empty cells go first
+      return b.lastUsed < a.lastUsed ? b : a;           // then the least recent
+    });
+    out.el.remove();
+    cells.splice(cells.indexOf(out), 1);
+    if (lastCell === out) lastCell = null;
+  }
+  while (cells.length < n) {
+    const c = makeCell(cells.length, null);
+    c.fill = true; c.fillBtn.classList.add('on');
+    cells.push(c);
+    grid.appendChild(c.el);
+  }
+}
+
+// Put the cells in their slots by recency. Only the CSS grid position changes,
+// so no page is moved in the document or reloaded.
+function arrange() {
+  const L = layoutFor(state.layout);
+  const order = cells.slice().sort((a, b) => (!!b.url - !!a.url) || (b.lastUsed - a.lastUsed));
+  order.forEach((c, i) => {
+    // Grid mode: fill row by row, most recent first
+    const slot = L ? L.slots[i] : [String(i % state.cols + 1), String(Math.floor(i / state.cols) + 1)];
+    c.el.style.gridColumn = slot ? slot[0] : '';
+    c.el.style.gridRow = slot ? slot[1] : '';
+    c.el.classList.toggle('big', !!L && i === 0 && cells.length > 1 && viewFor(state.layout) !== 'gallery');
+  });
+  showNextToReplace();
+  syncControls();
+}
+function touch(c) { c.lastUsed = Date.now(); }
+
+function build() {
+  const old = state.cells.length ? state.cells : cells.map(c => ({ url: c.url, fill: c.fill, label: c.label }));
+  const grid = $('grid');
+  const L = layoutFor(state.layout);
+  grid.innerHTML = '';
+  grid.style.gridTemplateColumns = L ? L.cols : `repeat(${state.cols}, 1fr)`;
+  grid.style.gridTemplateRows = L ? L.rows : `repeat(${state.rows}, 1fr)`;
+  cells = [];
+  const count = L ? L.count : state.cols * state.rows;
+  for (let i = 0; i < count; i++) {
+    const c = makeCell(i, old[i]);
+    c.lastUsed = -i;   // keep the saved order: first cell is the most recent
+    cells.push(c);
+    grid.appendChild(c.el);
+  }
+  arrange();
+  save();
+}
+
+// Add cells up to the n-game layout, keeping existing cells (and their pages) as they are
+function growTo(n) {
+  const L = layoutFor(n);
+  if (!L || n <= cells.length) return;
+  state.layout = String(n);
+  setCellCount(n);
+  applyGrid();
+  save();
+}
+
+
+function relayout() {   // Columns / Rows changed
+  state.layout = '';
+  state.cols = Math.max(1, Math.min(6, +$('cols').value || 1));
+  state.rows = Math.max(1, Math.min(6, +$('rows').value || 1));
+  setCellCount(state.cols * state.rows);
+  applyGrid();
+  save();
+}
+
+$('cols').onchange = relayout;
+$('rows').onchange = relayout;
+$('layout').onchange = () => {   // e.g. "3g" = 3 games, equal; "3s" = 3 games, 1 big + 2
+  const v = $('layout').value;
+  if (!v) {                          // Grid: fit the cells you have
+    state.layout = '';
+    Object.assign(state, gridFor(cells.length));
+    setCellCount(state.cols * state.rows);
+  } else {
+    const n = v[0];
+    if (v[1]) setView(n, v[1] === 'g' ? 'gallery' : 'speaker');
+    state.layout = n;
+    setCellCount(+n);
+  }
+  applyGrid();
+  save();
+};
+$('muteAll').onclick = () => cells.forEach(c => { c.muted = true; applyMute(c); });
+$('toggleBars').onclick = () => {
+  barsHidden = !barsHidden;
+  document.querySelectorAll('.bar').forEach(b => b.classList.toggle('hidden', barsHidden));
+  $('toggleBars').textContent = barsHidden ? 'Show cell bars' : 'Hide cell bars';
+};
+function toggleToolbar() {
+  $('toolbar').classList.toggle('hidden');
+  $('main').classList.toggle('full');
+}
+$('toggleToolbar').onclick = toggleToolbar;
+window.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'h') { e.preventDefault(); toggleToolbar(); }
+});
+
+// Speaker / gallery view toggle (remembered)
+function showViewBtn() {
+  const n = state.layout, g = viewFor(n) === 'gallery';
+  $('viewBtn').textContent = g ? '▦ Equal' : '▣ 1 big';
+  $('viewBtn').title = `${n} games: switch to ${g ? 'one big window + small' : 'equal windows'} (remembered for ${n} games)`;
+  $('viewBtn').style.display = layoutFor(n) && n !== '1' ? '' : 'none';
+}
+$('viewBtn').onclick = () => {
+  const n = state.layout;
+  setView(n, viewFor(n) === 'gallery' ? 'speaker' : 'gallery');
+  applyGrid();
+  save();
+};
+
+// Each launch starts fresh with one empty cell: pick games from the sidebar.
+// Tick "On start" to load all of today's games instead.
+if (state.autoGames !== true) { state.layout = '1'; state.cells = []; }
+build();
+
+// Today's games: one cell per live or upcoming game (games.js, config.json)
+function gridFor(n) {
+  const cols = Math.min(6, Math.ceil(Math.sqrt(n)));
+  return { cols, rows: Math.min(6, Math.ceil(n / cols)) };
+}
+async function loadGames() {
+  const msg = $('gamesMsg');
+  msg.textContent = 'Looking up games…';
+  const r = await window.mvGames();
+  if (r.error) { msg.textContent = r.error; return; }
+  if (!r.games.length) { msg.textContent = 'No live or upcoming games today'; return; }
+  const games = r.games.slice(0, 36);
+  if (games.length <= 4) state.layout = String(games.length);
+  else Object.assign(state, { layout: '' }, gridFor(games.length));
+  state.cells = games.map(g => ({ url: g.url, fill: true, label: g.home }));
+  build();
+  games.forEach((g, i) => setLabel(cells[i], g.home, g.status));
+  if (sbGames.length) renderSidebar(sbGames);   // mark which games are now on screen
+  const live = games.filter(g => g.state === 'in').length;
+  msg.textContent = games.length + ' game' + (games.length > 1 ? 's' : '') + (live ? ', ' + live + ' live' : '');
+}
+$('games').onclick = () => loadGames().catch(e => { $('gamesMsg').textContent = String(e); });
+
+// --- Sidebar: all of today's games with a live score ticker -----------------
+// One refresh every 20 s feeds both the sidebar and the game labels on cells.
+const esc = t => String(t ?? '').replace(/[&<>"']/g, ch =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+let lastScores = {};     // espnId -> "away-home", to flash scores that change
+let sbGames = [];
+
+function teamRow(g, side, lose) {
+  const p = side === 'home' ? 'home' : 'away';
+  const score = g.state === 'pre' ? '' : g[p + 'Score'];
+  return `<div class="t${lose ? ' lose' : ''}">
+    ${g[p + 'Logo'] ? `<img src="${esc(g[p + 'Logo'])}" alt="">` : ''}
+    <span class="ab">${esc(g[p + 'Abbr'])}</span>
+    <span class="rec">${esc(g[p + 'Record'])}</span>
+    <span class="sc" data-side="${p}">${esc(score)}</span></div>`;
+}
+
+function startTime(g) {
+  const d = new Date(g.start);
+  return isNaN(d) ? g.status : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
+function renderSidebar(games) {
+  sbGames = games;
+  const body = $('sbBody');
+  if (!games.length) { body.innerHTML = '<div class="sb-empty">No games today</div>'; return; }
+  const open = new Set(cells.filter(c => c.label).map(c => c.label));
+  const audio = new Set(cells.filter(c => c.label && !c.muted).map(c => c.label));
+  const sections = [['in', 'Live'], ['pre', 'Upcoming'], ['post', 'Final']];
+  let html = '';
+  for (const [state, title] of sections) {
+    const list = games.filter(g => g.state === state);
+    if (!list.length) continue;
+    html += `<div class="sb-sec">${title} · ${list.length}</div>`;
+    for (const g of list) {
+      const a = +g.awayScore, h = +g.homeScore, done = state === 'post';
+      html += `<div class="g ${state === 'in' ? 'live' : state}${open.has(g.home) ? ' ingrid' : ''}${audio.has(g.home) ? ' audio' : ''}"
+          data-id="${esc(g.espnId)}" title="Show ${esc(g.away)} at ${esc(g.home)} and listen to it">
+        ${teamRow(g, 'away', done && a < h)}${teamRow(g, 'home', done && h < a)}
+        <div class="st">${esc(state === 'pre' ? startTime(g) : g.status)}</div></div>`;
+    }
+  }
+  body.innerHTML = html;
+  // Flash any score that changed since the last refresh
+  for (const g of games) {
+    const now = g.awayScore + '-' + g.homeScore, before = lastScores[g.espnId];
+    if (before && before !== now) {
+      const [ba, bh] = before.split('-');
+      const card = body.querySelector(`.g[data-id="${CSS.escape(g.espnId)}"]`);
+      if (card && ba !== g.awayScore) card.querySelector('.sc[data-side="away"]').classList.add('flash');
+      if (card && bh !== g.homeScore) card.querySelector('.sc[data-side="home"]').classList.add('flash');
+    }
+    lastScores[g.espnId] = now;
+  }
+  if (games[0]) $('sbDate').textContent = new Date(games[0].date + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
+// Click a game: show it in the big window and give it the audio.
+// Fills an empty cell first, then grows the grid up to MAX_GAMES; once full,
+// it replaces the least recent game. The others shift down one place each.
+function leastRecent() {
+  return cells.filter(c => c.url).reduce((a, b) => (b.lastUsed < a.lastUsed ? b : a));
+}
+function openGame(g) {
+  let target = cells.find(c => c.url && c.label === g.home);   // already showing: bring it up front
+  if (!target) {
+    target = cells.find(c => !c.url);
+    if (!target && cells.length < MAX_GAMES) { growTo(cells.length + 1); target = cells[cells.length - 1]; }
+    if (!target) target = leastRecent();
+    target.fill = true; target.fillBtn.classList.add('on');
+    setLabel(target, g.home, g.status);
+    loadUrl(target, g.url);
+  }
+  touch(target);
+  setMuted(target, false);
+  arrange();
+  renderSidebar(sbGames);
+}
+$('sbBody').addEventListener('click', e => {
+  const card = e.target.closest('.g');
+  const g = card && sbGames.find(x => x.espnId === card.dataset.id);
+  if (g && g.url) openGame(g);
+});
+
+// When the grid is full, mark the game the next new pick would replace
+function showNextToReplace() {
+  const full = cells.length >= MAX_GAMES && cells.every(c => c.url);
+  const next = full ? leastRecent() : null;
+  cells.forEach(c => {
+    c.el.classList.toggle('next', c === next);
+    c.labelEl.title = c.labelEl.textContent + (c === next ? ' · next to be replaced' : '');
+  });
+}
+
+async function refreshScores() {
+  const r = await window.mvGames({ all: true }).catch(() => null);   // all games, Final included
+  if (!r || !r.games) {
+    if (!sbGames.length) $('sbBody').innerHTML = `<div class="sb-empty">${esc((r && r.error) || 'Scores unavailable')}</div>`;
+    return;
+  }
+  cells.forEach(c => {   // keep cell labels (Q3 5:12, Final…) up to date
+    const g = c.label && r.games.find(g => g.home === c.label);
+    if (g) setLabel(c, c.label, g.status);
+  });
+  renderSidebar(r.games);
+}
+setInterval(refreshScores, 20000);
+refreshScores();
+
+// Collapse / expand (remembered)
+function setSidebar(collapsed) {
+  state.sidebarCollapsed = collapsed;
+  $('sidebar').classList.toggle('collapsed', collapsed);
+  $('sbToggle').textContent = collapsed ? '»' : '«';
+  save();
+}
+$('sbToggle').onclick = () => setSidebar(!state.sidebarCollapsed);
+$('sbTab').onclick = () => setSidebar(false);
+setSidebar(!!state.sidebarCollapsed);
+
+// --- Settings dialog (reads and writes config.json through the main process) ---
+const LEAGUE_PASS = 'https://www.nba.com/game/{awayCode}-vs-{homeCode}';
+function previewUrl() {
+  const t = $('setUrl').value.trim(), g = sbGames.find(x => x.state === 'in') || sbGames[0];
+  if (!t) return '';
+  if (!g) return 'Example appears once today\'s games have loaded';
+  return 'e.g. ' + t.replace(/\{(\w+)\}/g, (m, k) => (k in g ? encodeURIComponent(g[k]) : m));
+}
+function setMsg(text, err) { $('setMsg').textContent = text; $('setMsg').classList.toggle('err', !!err); }
+async function openSettings() {
+  setMsg('');
+  const r = await window.mvSettings.get();
+  if (r.error) setMsg(r.error, true);
+  $('setUrl').value = r.gameUrl || '';
+  $('setFinished').checked = !!r.includeFinished;
+  $('setFile').textContent = r.file ? 'Saved in ' + r.file : '';
+  $('setPreview').textContent = previewUrl();
+  $('settings').classList.add('open');
+  $('setUrl').focus();
+}
+function closeSettings() { $('settings').classList.remove('open'); }
+$('openSettings').onclick = () => openSettings().catch(e => setMsg(String(e), true));
+$('setCancel').onclick = closeSettings;
+$('settings').addEventListener('mousedown', e => { if (e.target === $('settings')) closeSettings(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('settings').classList.contains('open')) closeSettings(); });
+$('setUrl').addEventListener('input', () => { $('setPreview').textContent = previewUrl(); setMsg(''); });
+$('setDefault').onclick = () => { $('setUrl').value = LEAGUE_PASS; $('setPreview').textContent = previewUrl(); };
+document.querySelectorAll('.chip').forEach(ch => ch.onclick = () => {   // insert at the cursor
+  const i = $('setUrl'), a = i.selectionStart ?? i.value.length, b = i.selectionEnd ?? a;
+  i.value = i.value.slice(0, a) + ch.dataset.ph + i.value.slice(b);
+  i.focus(); i.selectionStart = i.selectionEnd = a + ch.dataset.ph.length;
+  $('setPreview').textContent = previewUrl();
+});
+$('setSave').onclick = async () => {
+  const r = await window.mvSettings.set({ gameUrl: $('setUrl').value, includeFinished: $('setFinished').checked });
+  if (r.error) { setMsg(r.error, true); return; }
+  setMsg('Saved');
+  await refreshScores();   // new links for the sidebar right away
+  setTimeout(closeSettings, 500);
+};
+
+// Ad blocker (runs in the main process; see adblock.js)
+(async () => {
+  const box = $('adblock'), count = $('adcount');
+  const show = n => { count.textContent = box.checked && n ? n.toLocaleString() + ' blocked' : ''; };
+  const st = await window.mvAdblock.get();
+  box.checked = st.enabled;
+  if (!st.available) { box.disabled = true; box.parentElement.title = 'Ad blocker could not load its filter lists (offline?). Restart to retry.'; }
+  let last = st.blocked;
+  show(last);
+  window.mvAdblock.onCount(n => { last = n; show(n); });
+  box.onchange = async () => {
+    await window.mvAdblock.set(box.checked);
+    show(last);
+    // Skip the cache: files saved while blocking was off would otherwise slip through
+    cells.forEach(c => { if (c.url) c.wv.reloadIgnoringCache(); });
+  };
+})();
+
+// Load today's games when the app starts (toggle: "On start", on by default)
+$('autoGames').checked = state.autoGames === true;
+$('autoGames').onchange = () => { state.autoGames = $('autoGames').checked; save(); };
+if (state.autoGames === true) loadGames().catch(e => { $('gamesMsg').textContent = String(e); });
+
+// Players often swap videos (an ad ends, a stream reloads), so keep Fill current
+setInterval(() => cells.forEach(c => {
+  if (c.fill) applyFill(c);
+  if (c.url) control(c, Date.now() < c.autoplayUntil ? 'play' : 'state');   // and keep the bar in step
+}), 4000);
+</script>
+</body>
+</html>

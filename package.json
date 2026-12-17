@@ -1,0 +1,22 @@
+{
+  "name": "clutch",
+  "productName": "Clutch",
+  "version": "1.0.0",
+  "description": "Watch several NBA games at once: live scores, one audio at a time",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "postinstall": "sh scripts/ensure-electron.sh",
+    "install-app": "sh scripts/install-app.sh",
+    "icon": "swift scripts/make-icon.swift build/icon.png"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0"
+  },
+  "allowScripts": {
+    "electron@33.4.11": true
+  },
+  "dependencies": {
+    "@ghostery/adblocker-electron": "^2.20.3"
+  }
+}

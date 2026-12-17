@@ -1,0 +1,4 @@
+{
+  "gameUrl": "https://www.nba.com/game/{awayCode}-vs-{homeCode}",
+  "includeFinished": false
+}
