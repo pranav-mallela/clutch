@@ -18,7 +18,10 @@ final class ClutchClient: ObservableObject {
     private var stream: Task<Void, Never>?
     private let session: URLSession = {
         let c = URLSessionConfiguration.default
-        c.timeoutIntervalForRequest = 3600   // the event stream stays open
+        // Give up on a connection that goes quiet for 35 s. Clutch pings the event stream every
+        // 15 s, so a live one never gets close; a stuck one (an attempt lost on the Wi-Fi) no
+        // longer keeps "Can't reach Clutch" up for an hour after Clutch is back.
+        c.timeoutIntervalForRequest = 35
         c.waitsForConnectivity = false
         return URLSession(configuration: c)
     }()
@@ -90,6 +93,14 @@ final class ClutchClient: ObservableObject {
             comps.queryItems = [URLQueryItem(name: "t", value: token)]
             guard let url = comps.url else { return }
             do {
+                // Quick check first: is Clutch there? Fails within 4 s, so retries stay quick.
+                var probe = URLRequest(url: base.appending(path: "api/state"))
+                probe.timeoutInterval = 4
+                probe.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                let (_, pr) = try await session.data(for: probe)
+                let ps = (pr as? HTTPURLResponse)?.statusCode ?? 0
+                if ps == 401 { signedOut(); return }
+                guard ps == 200 else { throw URLError(.badServerResponse) }
                 let (bytes, resp) = try await session.bytes(for: URLRequest(url: url))
                 let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
                 if status == 401 { signedOut(); return }

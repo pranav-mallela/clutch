@@ -262,6 +262,9 @@ function connect() {
   events.onmessage = e => { setConn(true); try { state = JSON.parse(e.data); render(); } catch {} };
   events.onerror = async () => {
     setConn(false);
+    // Browsers retry by themselves, but give up in some cases (Safari after a refused
+    // connection or a trip to the background). If it has, start again.
+    if (events.readyState === EventSource.CLOSED) setTimeout(() => { if (!connected && token) connect(); }, 2000);
     try {   // find out whether we were unpaired, or Clutch is just away
       const r = await fetch('/api/state', { headers: { Authorization: 'Bearer ' + token } });
       if (r.status === 401) { localStorage.removeItem(KEY); token = ''; showPair(); }
@@ -273,6 +276,10 @@ function connect() {
 // The short wait hides the brief drops that happen while reconnecting.
 let connected = false, away = false, awayTimer = null;
 const AWAY_AFTER = 4000;
+// Back to the front (Safari pauses pages in the background): reconnect if we're not connected
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && token && !connected) connect();
+});
 function setConn(on) {
   connected = on;
   $('conn').classList.toggle('off', !on);
