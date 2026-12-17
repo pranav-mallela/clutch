@@ -134,7 +134,7 @@ On the app:
   ones, or equal tiles.
 - The **sound button** mutes everything; tap it again to bring back the game you were hearing.
 - Tap any game in the list to watch it on your Mac with its sound.
-- **Unpair this iPhone** at the bottom signs it out.
+- **Unpair this iPhone** at the bottom signs it out, so another phone can pair.
 
 ### Web remote (any phone)
 
@@ -153,9 +153,14 @@ On the web remote:
 - The **sound button** mutes everything; tap it again to bring back the game you were hearing.
 - Tap any game in the list to watch it on your Mac with its sound.
 
-### Codes and safety
+### One phone at a time
 
-Each code works once. **New code** makes another, and **Unpair all** signs every phone out.
+Clutch pairs with one phone at a time: the iPhone app or the web remote. While one is paired,
+Clutch shows no code and any other phone is turned away. To switch phones, unpair the current one,
+either from the phone (**Unpair this iPhone** at the bottom of the app, **Unpair this phone** on
+the web remote) or in Clutch's Settings → Phone remote → **Unpair**. Each code works once;
+**New code** makes another.
+
 A paired phone can only do what Clutch's own controls do (open one of tonight's games, listen,
 close, change the view or layout, mute); it can't open other web addresses. Turn **Remote
 control** off to stop Clutch listening on the network. The remote uses port 8787; if macOS asks

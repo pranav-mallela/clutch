@@ -95,6 +95,10 @@ async function handle(req, res) {
   if (req.method === 'POST' && p === '/api/pair') {
     const now = Date.now();
     if (now < lockedUntil) return send(res, 429, { error: 'Too many tries. Wait a minute, then try again.' });
+    // One phone at a time: another can pair only once this one is unpaired
+    if (store.devices.length) {
+      return send(res, 409, { error: `Clutch is already paired with ${store.devices[0].name}. Unpair it first, on that phone or in Clutch’s settings.` });
+    }
     const body = await readJson(req);
     if (!body || String(body.code || '').trim() !== code) {
       failures = failures.filter(t => now - t < 60000).concat(now);
@@ -113,6 +117,16 @@ async function handle(req, res) {
   // Everything else needs a paired phone
   const device = authorized(req, url);
   if (!device) return send(res, 401, { error: 'Not paired' });
+
+  if (req.method === 'POST' && p === '/api/unpair') {   // the phone signs itself out, so another can pair
+    store.devices = store.devices.filter(d => d !== device); persist();
+    code = newCode();
+    send(res, 200, { ok: true });
+    for (const s of streams) s.end();
+    streams.clear();
+    notifyHost();
+    return;
+  }
 
   if (req.method === 'GET' && p === '/api/state') return send(res, 200, latest || { games: [], cells: [] });
 
@@ -207,8 +221,9 @@ function init(webContents) {
     return info();
   });
   ipcMain.handle('mv-remote-newcode', () => { code = newCode(); return info(); });
-  ipcMain.handle('mv-remote-forget', () => {   // unpair every phone
+  ipcMain.handle('mv-remote-forget', () => {   // unpair the phone (and any from before the one-phone rule)
     store.devices = []; persist();
+    code = newCode();
     for (const s of streams) s.end();
     streams.clear();
     return info();
