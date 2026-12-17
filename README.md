@@ -52,6 +52,9 @@ it fades out again when you stop (after 2 seconds, or what you set in Settings).
 - Tonight's games open in a drawer over the game: press **G**, click the list button, or push
   the pointer against the left edge of the window. Click a game to watch and hear it;
   Shift-click adds it without sound.
+- Each game opens behind a loading screen (team logos and the matchup) that lifts once its video
+  is playing and fills the window. If a page needs you first, such as a sign-in or a Watch button,
+  **Show page** appears after a few seconds, and the screen steps aside on its own after 30 seconds.
 - Up to 4 games show at once. The game you pick last goes in the big window. With 4 showing, a new
   pick replaces the least recent one, marked **Replaced next**.
 - Hover over a game for three buttons: make it the big window, listen to it, close it.

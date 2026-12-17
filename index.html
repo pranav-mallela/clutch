@@ -119,7 +119,7 @@
   .x svg { width: 16px; height: 16px; stroke-width: 2; }
 
   #drawer { position: fixed; left: 16px; top: 16px; bottom: 16px; width: 344px; border-radius: 22px; z-index: 20;
-    padding: 18px 10px 12px; display: flex; flex-direction: column; transform: translateX(-380px); opacity: 0;
+    padding: 54px 10px 12px; display: flex; flex-direction: column; transform: translateX(-380px); opacity: 0;
     pointer-events: none; }
   #drawer.open { transform: none; opacity: 1; pointer-events: auto; }
   .dr-head { display: flex; align-items: baseline; gap: 8px; padding: 0 12px 4px; }
@@ -234,7 +234,29 @@
     font-size: 12px; color: var(--dim); }
   .pfoot span:last-child { margin-left: auto; }
 
+  /* Loading screen: covers a game's page until its video plays and fills the window */
+  .load { position: absolute; inset: 0; background: #000; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 18px; text-align: center; padding: 24px; opacity: 0; pointer-events: none;
+    transition: opacity .45s ease; }
+  .cell.loading .load { opacity: 1; pointer-events: auto; }
+  .load .teams { display: flex; align-items: center; gap: 22px; font-size: 15px; font-weight: 600; color: var(--dim); }
+  .load .teams img { width: 72px; height: 72px; object-fit: contain; }
+  .load .who { font-size: 22px; font-weight: 700; letter-spacing: -.01em; color: var(--text); }
+  .cell.small .load .teams img, body.multi .load .teams img { width: 44px; height: 44px; }
+  .cell.small .load .who, body.multi .load .who { font-size: 15px; }
+  .cell.small .load { gap: 10px; }
+  .spin { width: 26px; height: 26px; border-radius: 50%; border: 3px solid rgba(255,255,255,.14);
+    border-top-color: var(--text); animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .load .lmsg { margin: 0; font-size: 13px; color: var(--dim); max-width: 340px; line-height: 1.5; }
+  .cell.small .load .lmsg { font-size: 12px; }
+  .load .lshow { height: 32px; border-radius: 16px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08);
+    padding: 0 14px; font-size: 13px; cursor: pointer; }
+  .load .lshow:hover { background: rgba(255,255,255,.14); }
+
   @media (prefers-reduced-motion: reduce) {
+    .spin { animation-duration: 2.4s; }
+    .load { transition: none; }
     .fade, .sw, .sw::after { transition: none; }
     .bug b.flash, .g .sc.flash { animation: none; outline: 2px solid #ffd60a; }
   }
@@ -400,14 +422,68 @@ function toast(text, ms = 3000) {
 // Fill runs in the main process (fill.js) so it can reach videos inside iframes
 function applyFill(c) {
   if (!c.ready) return;
-  window.mvFill(c.wv.getWebContentsId(), c.fill).catch(() => {});
+  window.mvFill(c.wv.getWebContentsId(), c.fill)
+    .then(r => { c.fillState = r; checkReady(c); }, () => {});
 }
 
 // Play/pause and volume act on the cell's main video, even inside iframes (fill.js)
 function control(c, action, value) {
   if (!c.ready) return Promise.resolve(null);
   return window.mvControl(c.wv.getWebContentsId(), action, value)
-    .then(st => { c.st = st; showCapsule(); return st; }, () => null);
+    .then(st => { c.st = st; showCapsule(); checkReady(c); return st; }, () => null);
+}
+
+// --- Loading screen ---------------------------------------------------------
+// Each game opens behind a loading screen. It lifts once the video is playing and
+// (with Fill on) fills the window. Some pages need you first (a sign-in, a Watch
+// button), so after a few seconds it offers "Show page", and steps aside on its own
+// after LOAD_GIVE_UP.
+const LOAD_HINT = 8000, LOAD_GIVE_UP = 30000;
+function startLoading(c) {
+  const g = c.game;
+  const logo = p => (g && g[p + 'Logo'] ? `<img src="${esc(g[p + 'Logo'])}" alt="">` : '');
+  c.loadEl.querySelector('.teams').innerHTML = g
+    ? `${logo('away')}<span>at</span>${logo('home')}` : '';
+  c.loadEl.querySelector('.who').textContent = g ? `${g.awayName} at ${g.homeName}` : hostOf(c.url);
+  c.loading = true;
+  c.loadStart = Date.now();
+  c.fillState = '';
+  c.st = null;
+  setLoadMsg(c, 'Opening ' + (hostOf(c.url) || 'the page') + '…');
+  c.loadEl.querySelector('.lshow').hidden = true;
+  c.el.classList.add('loading');
+  updateBug(c);
+  clearInterval(c.loadTimer);
+  // While loading, look for the video often, so the screen lifts as soon as it plays
+  c.loadTimer = setInterval(() => {
+    if (!c.loading) return clearInterval(c.loadTimer);
+    const t = Date.now() - c.loadStart;
+    if (t > LOAD_GIVE_UP) { stopLoading(c); toast("This page didn't start its video on its own. Sign in or press play on it.", 6000); return; }
+    if (t > LOAD_HINT) {
+      setLoadMsg(c, 'Still loading. The page may need you to sign in or press Watch.');
+      c.loadEl.querySelector('.lshow').hidden = false;
+    }
+    if (!c.ready) return;
+    applyFill(c);
+    control(c, 'play');
+  }, 700);
+}
+function setLoadMsg(c, text) { c.loadEl.querySelector('.lmsg').textContent = text; }
+function stopLoading(c) {
+  if (!c.loading) return;
+  c.loading = false;
+  clearInterval(c.loadTimer);
+  c.el.classList.remove('loading');
+  updateBug(c);
+}
+// Lift the loading screen once the video plays and fills the window
+function checkReady(c) {
+  if (!c.loading) return;
+  const filled = !c.fill || c.fillState === 'on';
+  if (c.st && !c.st.paused && filled) { stopLoading(c); return; }
+  if (Date.now() - c.loadStart > LOAD_HINT) return;   // keep the "may need you" message
+  if (c.st) setLoadMsg(c, c.st.paused ? 'Starting the video…' : 'Filling the window…');
+  else if (c.ready) setLoadMsg(c, 'Finding the video…');
 }
 
 function applyMute(c) {
@@ -440,7 +516,14 @@ function loadUrl(c, url) {
   c.wv.src = url;
   c.el.classList.add('loaded');
   c.emptyEl.hidden = true;
+  startLoading(c);
   save();
+}
+// Reload a game behind its loading screen
+function reloadCell(c, ignoreCache) {
+  if (!c.url) return;
+  startLoading(c);
+  if (ignoreCache) c.wv.reloadIgnoringCache(); else c.wv.reload();
 }
 
 function makeCell(saved) {
@@ -449,6 +532,13 @@ function makeCell(saved) {
   el.innerHTML = `
     <webview partition="${PARTITION}" allowpopups="false"></webview>
     <div class="ring"></div>
+    <div class="load" role="status">
+      <div class="teams"></div>
+      <div class="who"></div>
+      <div class="spin" aria-hidden="true"></div>
+      <p class="lmsg"></p>
+      <button class="lshow" hidden>Show page</button>
+    </div>
     <div class="bug glass" hidden></div>
     <div class="tag glass">Replaced next</div>
     <div class="acts fade">
@@ -464,6 +554,7 @@ function makeCell(saved) {
     </div>`;
   const c = {
     el, wv: el.querySelector('webview'), bugEl: el.querySelector('.bug'), emptyEl: el.querySelector('.empty'),
+    loadEl: el.querySelector('.load'), loading: false, fillState: '',
     muted: true, fill: state.fill, url: '', label: '', game: null, ready: false, st: null,
     autoplayUntil: 0,   // keep starting the video until then (players often load paused)
     lastUsed: 0,        // when you last picked this game: sets its place, and the least recent goes first
@@ -496,6 +587,7 @@ function makeCell(saved) {
   el.querySelector('.a-big').onclick = () => makeBig(c);
   el.querySelector('.a-snd').onclick = () => setMuted(c, !c.muted);
   el.querySelector('.a-x').onclick = () => closeCell(c);
+  el.querySelector('.lshow').onclick = () => stopLoading(c);   // you'll take it from here
   el.querySelector('.go').onclick = () => openDrawer(true);
   const input = el.querySelector('.empty input');
   input.addEventListener('keydown', e => {
@@ -551,6 +643,7 @@ function setCellCount(n) {
       if (!!a.url !== !!b.url) return a.url ? b : a;    // empty cells go first
       return b.lastUsed < a.lastUsed ? b : a;           // then the least recent
     });
+    stopLoading(out);
     out.el.remove();
     cells.splice(cells.indexOf(out), 1);
   }
@@ -661,8 +754,10 @@ function makeBig(c) {
 }
 function closeCell(c) {
   if (cells.length <= 1) {   // last one: back to the empty screen
+    stopLoading(c);
     c.wv.src = 'about:blank'; c.url = ''; setLabel(c, ''); c.el.classList.remove('loaded'); c.emptyEl.hidden = false;
   } else {
+    stopLoading(c);
     c.el.remove();
     cells.splice(cells.indexOf(c), 1);
     if (state.layout) state.layout = String(cells.length);
@@ -732,7 +827,7 @@ function startTime(g) {
 const color = v => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : '');
 function updateBug(c) {
   const g = c.game;
-  const show = g && c.url && state.scoreBug !== 'off';
+  const show = g && c.url && !c.loading && state.scoreBug !== 'off';
   c.bugEl.hidden = !show;
   if (!show) return;
   const full = state.scoreBug === 'full', pre = g.state === 'pre';
@@ -750,7 +845,7 @@ function panelOpen() { return $('drawer').classList.contains('open') || $('sheet
 function setChrome(on) {
   if (document.body.classList.contains('chrome') === on) return;
   document.body.classList.toggle('chrome', on);
-  window.mvEvents && window.mvEvents.chrome(on);
+  syncWindowButtons();
   if (!on) setHover(null);
 }
 function activity() {
@@ -845,7 +940,12 @@ $('cScores').onclick = () => openDrawer(!$('drawer').classList.contains('open'))
 $('cSettings').onclick = () => openSheet(true);
 
 // --- Panels ---------------------------------------------------------------
+// The macOS window buttons follow the controls, and sit inside the drawer when it's open
+function syncWindowButtons() {
+  if (window.mvEvents) window.mvEvents.chrome(document.body.classList.contains('chrome'), $('drawer').classList.contains('open'));
+}
 function syncPanels() {
+  syncWindowButtons();
   const sheet = $('sheet').classList.contains('open'), pal = $('palette').classList.contains('open');
   document.body.classList.toggle('panel', panelOpen());
   document.body.classList.toggle('dim', sheet || pal);
@@ -923,7 +1023,7 @@ function renderDrawer() {
     if (!list.length) continue;
     html += `<div class="sec">${title} · ${list.length}</div>`;
     const more = st === 'post' && !showAllFinals && list.length > 3 ? list.length : 0;
-    if (more) list = list.slice(0, 2);
+    if (more) list = list.filter((g, i) => i < 2 || open.has(g.home));   // games on screen always show
     for (const g of list) {
       const a = +g.awayScore, h = +g.homeScore, done = st === 'post';
       const tag = audio.has(g.home) ? 'Listening' : open.has(g.home) ? 'On screen' : '';
@@ -1046,7 +1146,7 @@ document.querySelectorAll('.sw').forEach(s => s.onclick = async () => {
     await window.mvAdblock.set(on);
     adblock.enabled = on;
     // Skip the cache: files saved while blocking was off would otherwise slip through
-    cells.forEach(c => { if (c.url) c.wv.reloadIgnoringCache(); });
+    cells.forEach(c => reloadCell(c, true));
   } else if (k === 'includeFinished') {
     const r = await window.mvSettings.set({ gameUrl: config.gameUrl, includeFinished: on });
     if (r.error) { toast(r.error, 5000); return; }
@@ -1212,7 +1312,7 @@ function renderPalette() {
     A('Mute all', 'muted', 'M', muteAll),
     ...LAYOUTS.map(([v, name]) => A('Layout: ' + name, v === '1' ? 'one' : v === 'grid' ? 'grid' : v[1] === 'g' ? 'equal' : 'spot', '', () => setLayout(v))),
     A("Open all tonight's games", 'list', '', () => loadGames().catch(e => toast(String(e), 5000))),
-    A('Reload the big window', 'reload', '', () => { const b = bigCell(); if (b && b.url) b.wv.reload(); }),
+    A('Reload the big window', 'reload', '', () => { const b = bigCell(); if (b) reloadCell(b); }),
     A(state.fill ? 'Turn off Fill the window' : 'Fill the window', 'fill', '', () => document.querySelector('.sw[data-k="fill"]').click()),
     A(adblock.enabled ? 'Turn off ad blocking' : 'Block ads', 'shield', '', () => document.querySelector('.sw[data-k="adblock"]').click()),
   );

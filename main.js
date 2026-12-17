@@ -66,10 +66,15 @@ app.on('web-contents-created', (e, wc) => {
     }
   });
 });
-// Window buttons (macOS) appear only with the controls, like QuickTime
-ipcMain.on('mv-chrome', (e, visible) => {
+// Window buttons (macOS) appear only with the controls, like QuickTime. With the
+// games drawer open they move inside its top-left corner, on a row of their own.
+const BUTTONS_CORNER = { x: 18, y: 18 }, BUTTONS_IN_DRAWER = { x: 36, y: 36 };
+ipcMain.on('mv-chrome', (e, opts) => {
   const win = BrowserWindow.fromWebContents(e.sender);
-  if (win && process.platform === 'darwin') win.setWindowButtonVisibility(!!visible);
+  if (!win || process.platform !== 'darwin') return;
+  const { visible, drawer } = typeof opts === 'object' && opts ? opts : { visible: opts };
+  win.setWindowButtonPosition(drawer ? BUTTONS_IN_DRAWER : BUTTONS_CORNER);
+  win.setWindowButtonVisibility(!!visible);
 });
 
 // Fill requests from the grid page. Only act on cells (webviews) of our own window.
