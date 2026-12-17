@@ -12,6 +12,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { app, ipcMain } = require('electron');
+const { spawn } = require('child_process');
 const QRCode = require('qrcode');
 
 const PORT = +process.env.MV_REMOTE_PORT || 8787;
@@ -21,6 +22,7 @@ const LAYOUTS = new Set(['1', '2s', '2g', '3s', '3g', '4s', '4g']);
 
 let host = null;            // the grid page's webContents
 let server = null;
+let bonjour = null;         // dns-sd process announcing Clutch to the iPhone app
 let latest = null;          // last state the grid page published
 const streams = new Set();  // open /api/events connections
 let code = newCode();
@@ -140,13 +142,31 @@ async function handle(req, res) {
   send(res, 404, { error: 'Not found' });
 }
 
+// Announce Clutch on the local network (Bonjour, _clutch._tcp) so the iPhone app
+// finds it without typing an address. Uses macOS's built-in dns-sd tool.
+function serviceName() {
+  if (process.env.MV_REMOTE_NAME) return process.env.MV_REMOTE_NAME;
+  const host = (os.hostname() || 'Mac').replace(/\.local$/, '').replace(/-/g, ' ');
+  return `Clutch on ${host}`.slice(0, 60);
+}
+function announce() {
+  if (bonjour || process.platform !== 'darwin') return;
+  try {
+    bonjour = spawn('/usr/bin/dns-sd', ['-R', serviceName(), '_clutch._tcp', 'local', String(PORT), 'v=1'], { stdio: 'ignore' });
+    bonjour.on('exit', () => { bonjour = null; });
+    bonjour.on('error', () => { bonjour = null; });
+  } catch { bonjour = null; }
+}
+function unannounce() { if (bonjour) { bonjour.kill(); bonjour = null; } }
+
 function start() {
   if (server) return;
   server = http.createServer((req, res) => handle(req, res).catch(() => send(res, 500, { error: 'Something went wrong' })));
-  server.on('error', err => { console.error('Remote control:', err.message); server = null; notifyHost(err.message); });
-  server.listen(PORT, '0.0.0.0');
+  server.on('error', err => { console.error('Remote control:', err.message); server = null; unannounce(); notifyHost(err.message); });
+  server.listen(PORT, '0.0.0.0', announce);
 }
 function stop() {
+  unannounce();
   for (const s of streams) s.end();
   streams.clear();
   if (server) server.close();
@@ -172,6 +192,7 @@ function init(webContents) {
   host = webContents;
   store = load();
   if (store.enabled) start();
+  app.on('will-quit', unannounce);
 
   ipcMain.on('mv-remote-state', (e, s) => {   // the grid page's current state, for the phone
     if (e.sender !== host) return;

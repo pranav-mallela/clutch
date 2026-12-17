@@ -1,0 +1,173 @@
+import SwiftUI
+
+/// The remote: what's on your Mac, the view and sound controls, and tonight's games
+struct RemoteView: View {
+    @EnvironmentObject var client: ClutchClient
+    @State private var toast: String?
+    @State private var busy: Set<String> = []
+    @State private var confirmUnpair = false
+
+    private var state: RemoteState { client.state }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                header
+                SectionTitle(text: "On your Mac")
+                ScreenPreview(state: state) { cmd in run(cmd) }
+                controls.padding(.top, 10)
+                if !state.shown.isEmpty {
+                    Text(state.view == "speaker" && state.layout != "1"
+                         ? "Tap a game to hear it and make it big. Press and hold to close it."
+                         : "Tap a game to hear it. Press and hold to close it.")
+                        .font(.system(size: 12)).foregroundStyle(Theme.faint)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4).padding(.top, 8)
+                }
+                games
+                Button("Unpair this iPhone") { confirmUnpair = true }
+                    .font(.system(size: 13)).foregroundStyle(Theme.faint).padding(.top, 28).padding(.bottom, 20)
+            }
+            .padding(.horizontal, 16)
+        }
+        .scrollIndicators(.hidden)
+        .overlay(alignment: .bottom) { toastView }
+        .confirmationDialog("Unpair this iPhone?", isPresented: $confirmUnpair, titleVisibility: .visible) {
+            Button("Unpair", role: .destructive) { client.unpair() }
+        } message: {
+            Text("You'll need a new code from Clutch to pair again.")
+        }
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(alignment: .center) {
+            Text("Clutch").font(.system(size: 34, weight: .bold)).tracking(-0.3)
+            Spacer()
+            HStack(spacing: 6) {
+                Circle().fill(client.connected ? Theme.ok : Theme.faint).frame(width: 8, height: 8)
+                Text(client.connected ? (client.macName.map(shortName) ?? "Mac") : "Reconnecting…")
+                    .font(.system(size: 13)).foregroundStyle(Theme.faint).lineLimit(1)
+            }
+        }
+        .padding(.top, 6).padding(.horizontal, 2)
+    }
+    private func shortName(_ n: String) -> String { n.replacingOccurrences(of: "Clutch on ", with: "") }
+
+    // MARK: Controls
+
+    private var controls: some View {
+        let any = !state.shown.isEmpty
+        let single = state.layout == "1"
+        let multi = single || (state.shown.count > 1 && state.view != nil)
+        return HStack(spacing: 8) {
+            HStack(spacing: 0) {
+                segment(.one, label: "One game", on: single, enabled: any) { run(.layout("1")) }
+                segment(.spot, label: "One big window, the rest small", on: !single && state.view == "speaker",
+                        enabled: multi) { run(single ? .layout("2s") : .view("speaker")) }
+                segment(.equal, label: "Equal tiles", on: !single && state.view == "gallery",
+                        enabled: multi) { run(single ? .layout("2g") : .view("gallery")) }
+            }
+            .padding(2)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
+
+            // Mute silences everything; Unmute brings back the most recent game (the first one shown)
+            let latest = state.shown.first?.game?.espnId
+            Button { run(state.listening ? .muteAll : .listen(latest ?? "")) } label: {
+                Text(state.listening || latest == nil ? "Mute" : "Unmute").font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Theme.text).padding(.horizontal, 16).frame(height: 38)
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
+            }
+            .disabled(!state.listening && latest == nil)
+            .opacity(!state.listening && latest == nil ? 0.4 : 1)
+        }
+    }
+
+    private func segment(_ icon: ViewIcon.Kind, label: String, on: Bool, enabled: Bool,
+                         action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ViewIcon(kind: icon)
+                .stroke(on ? .white : Color(white: 0.82),
+                        style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
+                .frame(width: 24, height: 24)
+                .frame(maxWidth: .infinity).frame(height: 34)
+                .background(on ? Color.white.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 8))
+        }
+        .disabled(!enabled).opacity(enabled ? 1 : 0.4)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    // MARK: Games
+
+    @ViewBuilder private var games: some View {
+        if !client.hasState {
+            ProgressView().tint(Theme.faint).padding(.top, 40)
+        } else if state.games.isEmpty {
+            Text("No games tonight").foregroundStyle(Theme.faint).padding(.top, 40)
+        } else {
+            let onScreen = Set(state.cells.compactMap { $0.game?.espnId })
+            let hearing = Set(state.cells.filter(\.audio).compactMap { $0.game?.espnId })
+            ForEach([("in", "Live"), ("pre", "Later"), ("post", "Final")], id: \.0) { st, title in
+                let list = state.games.filter { $0.state == st }
+                if !list.isEmpty {
+                    SectionTitle(text: "\(title) · \(list.count)")
+                    ForEach(list) { g in
+                        GameCard(game: g, hearing: hearing.contains(g.id), onScreen: onScreen.contains(g.id),
+                                 busy: busy.contains(g.id)) {
+                            busy.insert(g.id)
+                            run(.open(g.id)) { busy.remove(g.id) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Sending
+
+    private func run(_ cmd: Command, done: (() -> Void)? = nil) {
+        Haptics.tap()
+        Task {
+            if let err = await client.send(cmd) { show(err) }
+            try? await Task.sleep(for: .milliseconds(350))
+            done?()
+        }
+    }
+
+    private func show(_ text: String) {
+        withAnimation { toast = text }
+        Task {
+            try? await Task.sleep(for: .seconds(2.2))
+            withAnimation { if toast == text { toast = nil } }
+        }
+    }
+
+    @ViewBuilder private var toastView: some View {
+        if let toast {
+            Text(toast).font(.system(size: 14)).padding(.horizontal, 16).padding(.vertical, 9)
+                .background(Color(white: 0.17).opacity(0.95), in: Capsule())
+                .padding(.bottom, 24).transition(.opacity)
+        }
+    }
+}
+
+/// Clutch's view icons (ICON.one / spot / equal in index.html), drawn on the same 24 × 24 grid
+struct ViewIcon: Shape {
+    enum Kind { case one, spot, equal }
+    let kind: Kind
+
+    func path(in r: CGRect) -> Path {
+        let k = min(r.width, r.height) / 24
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + x * k, y: r.minY + y * k) }
+        var path = Path(roundedRect: CGRect(origin: p(3, 5), size: CGSize(width: 18 * k, height: 14 * k)),
+                        cornerRadius: 2 * k)
+        func line(_ a: CGPoint, _ b: CGPoint) { path.move(to: a); path.addLine(to: b) }
+        switch kind {
+        case .one: break
+        case .spot: line(p(15, 5), p(15, 19)); line(p(15, 12), p(21, 12))
+        case .equal: line(p(12, 5), p(12, 19)); line(p(3, 12), p(21, 12))
+        }
+        return path
+    }
+}

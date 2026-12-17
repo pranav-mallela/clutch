@@ -101,19 +101,56 @@ Games are listed live first, then later, then final, with the latest start time 
 
 ## Phone remote
 
-Pick games and switch the sound from your iPhone (or any phone) on the same Wi-Fi.
+Pick games and switch the sound from your phone, on the same Wi-Fi as your Mac. There are two
+ways: the **Clutch iPhone app**, or a web remote that works in any phone's browser.
+
+### iPhone app
+
+The app finds your Mac by itself, so there's no address to type. It isn't on the App Store, so you
+build it onto your phone with Xcode, once:
+
+1. Install [Xcode](https://apps.apple.com/app/xcode/id497799835) and open it. In
+   Xcode → Settings → **Accounts**, press **+** and sign in with your Apple ID. A free account works.
+2. Plug your iPhone into the Mac, unlock it and tap **Trust**. Then on the iPhone, turn on
+   Settings → Privacy & Security → **Developer Mode** and let it restart.
+3. Open `ios/ClutchRemote.xcodeproj`. Click **ClutchRemote** at the top of the left sidebar, open
+   **Signing & Capabilities** and pick your team (your name, Personal Team) under **Team**. If Xcode
+   says the bundle identifier isn't available, change it to something of your own, like
+   `com.yourname.clutchremote`.
+4. Choose your iPhone at the top of the window and press **Run** (⌘R).
+5. The first time, iOS won't open it: on the iPhone, go to Settings → General →
+   **VPN & Device Management**, tap your Apple ID under Developer App and tap **Trust**.
+
+With a free Apple ID the app stops opening after 7 days. Plug the phone in and press Run again to renew it.
+
+To pair, open Clutch on your Mac with **Remote control** on (Settings ⌘, → **Phone remote**). Open
+the app and allow it to find devices on your local network. Tap your Mac when it shows up, then type
+the 6-digit code from Clutch's Settings.
+
+On the app:
+- **On your Mac** mirrors what's on screen. The orange ring is the game you're hearing.
+  Tap a game to hear it; with one big window it also becomes the big one. Press and hold to close it.
+- The three view buttons, the same as Clutch's control bar: one game, one big window plus small
+  ones, or equal tiles.
+- **Mute** silences everything. It then reads **Unmute**, which brings back the most recent game.
+- Tap any game in the list to watch it on your Mac with its sound.
+- **Unpair this iPhone** at the bottom signs it out.
+
+### Web remote (any phone)
 
 1. In Clutch, open Settings (⌘,) and find **Phone remote**. It shows a QR code, an address
    and a 6-digit code.
-2. Scan the QR code with your iPhone's camera and open the link. It pairs by itself.
-   Or open the address in Safari and type the code.
-3. In Safari, tap Share, then **Add to Home Screen**. The remote then opens full screen like an app.
+2. Scan the QR code with your phone's camera and open the link. It pairs by itself.
+   Or open the address in the browser and type the code.
+3. On an iPhone, tap Share in Safari, then **Add to Home Screen**. The remote then opens full screen like an app.
 
-On the remote:
-- **On your Mac** mirrors what's on screen. The orange ring is the game you're hearing.
-  Tap a tile to hear it and make it big; press and hold to close it.
+On the web remote:
+- **On your Mac** mirrors what's on screen. Tap a tile to hear it (with one big window it also
+  becomes the big one); press and hold to close it.
 - **1 big / Equal** changes the view for the number of games showing; **Mute** silences everything.
 - Tap any game in the list to watch it on your Mac with its sound.
+
+### Codes and safety
 
 Each code works once. **New code** makes another, and **Unpair all** signs every phone out.
 A paired phone can only do what Clutch's own controls do (open one of tonight's games, listen,
@@ -123,6 +160,9 @@ whether Clutch may accept incoming connections, allow it.
 
 ## Troubleshooting
 
+- **The iPhone app doesn't find your Mac:** check that both are on the same Wi-Fi, that Remote
+  control is on in Clutch, and that the app is allowed in the iPhone's Settings → Privacy & Security →
+  **Local Network**. If you changed Clutch's code, quit it (⌘Q) and open it again.
 - **Black video on a paid service:** some services block playback in apps like this one
   because of their copy protection. Try the service's own app or browser for that one.
 - **`npm install` stops at Electron:** run `sh scripts/ensure-electron.sh`, then `npm run install-app`.
