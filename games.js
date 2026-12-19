@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const SCOREBOARD = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard';
+const SCOREBOARD = 'https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard';
 
 // ESPN abbreviations that differ from the NBA's own team codes
 const NBA_CODE = { GS: 'GSW', NY: 'NYK', NO: 'NOP', SA: 'SAS', UTAH: 'UTA', WSH: 'WAS' };
