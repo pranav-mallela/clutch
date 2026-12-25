@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, webContents, screen } = require('electron');
 const path = require('path');
 const { fill, control } = require('./fill');
+const { gameBreaks } = require('./breaks');
 const adblock = require('./adblock');
 const remote = require('./remote');
 const { todaysGames, getSettings, writeConfig, getLeagueLogo } = require('./games');
@@ -88,6 +89,9 @@ ipcMain.handle('mv-games', async (e, opts) => {
   try { const games = await todaysGames({ all: !!(opts && opts.all) }); return { games, leagueLogo: getLeagueLogo() }; }
   catch (e) { return { error: e.message }; }
 });
+// Breaks in the games on screen, to tell you when one restarts
+ipcMain.handle('mv-breaks', (e, ids) =>
+  gameBreaks((Array.isArray(ids) ? ids : []).filter(id => /^\d+$/.test(id)).slice(0, 36)));
 // Settings panel: read and save config.json
 ipcMain.handle('mv-settings-get', () => {
   try { return getSettings(); } catch (e) { return { error: e.message }; }

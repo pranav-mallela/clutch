@@ -58,7 +58,8 @@ it fades out again when you stop (after 2 seconds, or what you set in Settings).
 - Up to 4 games show at once. The game you pick last goes in the big window. With 4 showing, a new
   pick replaces the least recent one, marked **Replaced next**.
 - Hover over a game for three buttons: make it the big window, listen to it, close it.
-- The game you're hearing has an orange ring. Each game shows its score and clock in the corner.
+- The game you're hearing has an orange ring. The smaller games (and equal tiles) show their score and clock; the big
+  window doesn't, since the broadcast has its own.
 - To watch any other video page, paste its link into the empty screen or into Quick jump.
 
 **Quick jump (⌘K)**
@@ -80,6 +81,9 @@ Press **⌘,** or click the sliders button. Changes apply right away.
 - **Sound:** one game at a time; sound follows the big window.
 - **On screen:** the score (off, compact or full with team colors and records), how soon the
   controls hide, and whether scores flash when they change.
+- **Alert when a game restarts:** when the game clock runs again (or free throws are shot) after a
+  timeout, quarter break or halftime, the game glows, and you hear a horn if it's in the big window. It uses the same ESPN
+  clock as the score on each game, so it can come a little before or after your stream.
 - **Video:** **Fill the window** crops the site around the video (turn it off if a site looks
   wrong); **Block ads** blocks ad and tracker requests (filter lists refresh weekly).
 - **Games:** open all of tonight's games at launch, include finished ones, or open them all now.

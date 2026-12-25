@@ -7,6 +7,7 @@ window.mvEvents = {
   chrome: (visible, drawer) => ipcRenderer.send('mv-chrome', { visible, drawer }),
 };
 window.mvGames = opts => ipcRenderer.invoke('mv-games', opts);
+window.mvBreaks = ids => ipcRenderer.invoke('mv-breaks', ids);
 window.mvFill = (webContentsId, on) => ipcRenderer.invoke('mv-fill', webContentsId, on);
 window.mvAdblock = {
   get: () => ipcRenderer.invoke('mv-adblock-get'),

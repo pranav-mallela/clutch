@@ -60,6 +60,14 @@
     display: none; align-items: center; font-size: 11px; font-weight: 600; color: var(--accent); pointer-events: none; }
   .cell.next .tag { display: flex; }
 
+  /* A game restarting after a break */
+  .resumed { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; display: none; z-index: 2;
+    align-items: center; justify-content: center; box-shadow: inset 0 0 0 5px var(--accent), inset 0 0 60px var(--accent); }
+  .cell.restart .resumed { display: flex; animation: resumed 1s ease-in-out infinite alternate; }
+  .resumed span { background: var(--accent); color: #000; font-size: 17px; font-weight: 700; border-radius: 20px; padding: 9px 18px; }
+  @keyframes resumed { from { opacity: 1; } to { opacity: .45; } }
+  @media (prefers-reduced-motion: reduce) { .cell.restart .resumed { animation: none; } }
+
   .acts { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px;
     background: rgba(0,0,0,.4); opacity: 0; pointer-events: none; }
   .acts button { width: 46px; height: 46px; border-radius: 23px; display: flex; align-items: center;
@@ -330,9 +338,10 @@
     </div>
     <div class="sec">On screen</div>
     <div class="grp">
-      <div class="ln"><span>Score</span><div class="tseg" data-k="scoreBug"><button data-v="off">Off</button><button data-v="compact">Compact</button><button data-v="full">Full</button></div></div>
+      <div class="ln"><span>Score<small>Not shown on the big window</small></span><div class="tseg" data-k="scoreBug"><button data-v="off">Off</button><button data-v="compact">Compact</button><button data-v="full">Full</button></div></div>
       <div class="ln"><span>Hide controls after</span><div class="tseg" data-k="hideAfter"><button data-v="1">1 s</button><button data-v="2">2 s</button><button data-v="5">5 s</button></div></div>
       <div class="ln"><span>Flash when the score changes</span><button class="sw" role="switch" data-k="flash" aria-label="Flash when the score changes"></button></div>
+      <div class="ln"><span>Alert when a game restarts<small>The game glows, with a horn for the big window</small></span><button class="sw" role="switch" data-k="restartAlert" aria-label="Alert when a game restarts"></button></div>
     </div>
     <div class="sec">Video</div>
     <div class="grp">
@@ -441,7 +450,7 @@ let state;
 try { state = JSON.parse(localStorage.getItem('multiview')); } catch (e) {}
 if (!state || !state.cells) state = { cols: 2, rows: 2, cells: [] };
 // Settings kept with the layout (older saves won't have them)
-state = { exclusive: true, followBig: true, scoreBug: 'compact', hideAfter: 2, flash: true, fill: true, pairAtLaunch: true, ...state };
+state = { exclusive: true, followBig: true, scoreBug: 'compact', hideAfter: 2, flash: true, restartAlert: true, fill: true, pairAtLaunch: true, ...state };
 let cells = [];          // { el, wv, muted, url, label, game, ... }
 let remoteInfo = { enabled: false };   // phone remote status (remote.js)
 let pubTimer = null;                   // batches state updates to the phone
@@ -588,6 +597,7 @@ function makeCell(saved) {
     </div>
     <div class="bug glass" hidden></div>
     <div class="tag glass">Replaced next</div>
+    <div class="resumed" role="status"><span>Game's back on</span></div>
     <div class="acts fade">
       <button class="glass a-big" aria-label="Make this the big window" title="Make big">${svg('expand')}</button>
       <button class="glass a-snd" aria-label="Listen to this game" title="Listen">${svg('quiet')}</button>
@@ -703,6 +713,8 @@ function setCellCount(n) {
 
 const ordered = () => cells.slice().sort((a, b) => (!!b.url - !!a.url) || (b.lastUsed - a.lastUsed));
 const bigCell = () => ordered()[0];
+// The big display: the big window, or the only game showing (equal tiles and grids have none)
+const isBigDisplay = c => cells.length === 1 || c.el.classList.contains('big');
 
 // Put the cells in their slots by recency. Only the CSS grid position changes,
 // so no page is moved in the document or reloaded.
@@ -887,7 +899,7 @@ function startTime(g) {
 const color = v => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : '');
 function updateBug(c) {
   const g = c.game;
-  const show = g && c.url && !c.loading && state.scoreBug !== 'off';
+  const show = g && c.url && !c.loading && state.scoreBug !== 'off' && !isBigDisplay(c);   // the broadcast has its own
   c.bugEl.hidden = !show;
   if (!show) return;
   const full = state.scoreBug === 'full', pre = g.state === 'pre';
@@ -1153,6 +1165,59 @@ async function refreshScores() {
   }
   showCapsule();
   if ($('palette').classList.contains('open')) renderPalette();
+}
+
+// --- Restart alerts ---------------------------------------------------------
+// When a game on screen comes back from a timeout, quarter break or halftime:
+// its tile glows, with a horn too if it's the big display. Off in Settings.
+const BREAK_CHECK = 6000, RESTART_SHOW = 10000;
+const RESTART_STALE = 180000;   // the Mac slept through it: too late to be news
+let onBreak = {};               // espnId -> true while that game is in a break
+async function checkBreaks() {
+  if (!state.restartAlert || !window.mvBreaks) { onBreak = {}; return; }
+  const live = cells.filter(c => c.url && c.game && c.game.state === 'in').map(c => c.game.espnId);
+  for (const id of Object.keys(onBreak)) if (!live.includes(id)) delete onBreak[id];
+  if (!live.length) return;
+  const breaks = await window.mvBreaks(live).catch(() => ({}));
+  for (const [id, b] of Object.entries(breaks)) {
+    const back = onBreak[id] && b && b.over && Date.now() - b.at < RESTART_STALE;
+    onBreak[id] = !!b && !b.over;
+    const c = back && cells.find(c => c.url && c.game && c.game.espnId === id);
+    if (c) alertRestart(c);
+  }
+}
+function alertRestart(c) {
+  if (isBigDisplay(c)) horn();
+  c.el.classList.add('restart');
+  clearTimeout(c.restartTimer);
+  c.restartTimer = setTimeout(() => c.el.classList.remove('restart'), RESTART_SHOW);
+}
+// The arena timeout horn: one blast of a deep buzzer, mostly an octave above its 118 Hz
+// note, with a metallic edge near 1,770 Hz and a slight flutter. It plays even with the
+// games muted, since a break is when you're likely to have muted them.
+const HORN = { note: 118.05, length: 1.1, level: 0.2, flutter: 24, tones: [0,   // strength of each harmonic
+  .29, 1, .17, .17, .02, .02, .06, .08, .04, .02, .02, .06, .04, .06, .23, .08, .03, .03, .04, .04,
+  .02, .02, .02, .02, .02, .04, .05, .05, .02, .02, .01, .01, .01, .01] };
+let hornCtx = null;
+function horn(ctx = hornCtx || (hornCtx = new AudioContext())) {
+  if (ctx.state === 'suspended' && ctx === hornCtx) ctx.resume();
+  const t = ctx.currentTime + 0.05, end = t + HORN.length;
+  const buzz = ctx.createOscillator(), out = ctx.createGain(), wobble = ctx.createGain();
+  const lfo = ctx.createOscillator(), depth = ctx.createGain();
+  // Mixed phases, so the harmonics don't all peak together and distort
+  const cos = HORN.tones.map((a, k) => a * Math.cos(k * k * 1.7)), sin = HORN.tones.map((a, k) => a * Math.sin(k * k * 1.7));
+  buzz.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(cos), new Float32Array(sin), { disableNormalization: true }));
+  buzz.frequency.value = HORN.note;
+  lfo.frequency.value = HORN.flutter; depth.gain.value = 0.18;
+  lfo.connect(depth).connect(wobble.gain);
+  const g = out.gain;
+  g.setValueAtTime(0, t);
+  g.linearRampToValueAtTime(HORN.level * 1.2, t + 0.06);
+  g.linearRampToValueAtTime(HORN.level, t + 0.25);
+  g.setValueAtTime(HORN.level, end - 0.05);
+  g.linearRampToValueAtTime(0, end);
+  buzz.connect(wobble).connect(out).connect(ctx.destination);
+  for (const o of [buzz, lfo]) { o.start(t); o.stop(end); }
 }
 
 // Today's games: one cell per live or upcoming game (games.js, config.json)
@@ -1474,6 +1539,7 @@ $('pList').addEventListener('pointermove', e => {
 if (state.autoGames !== true) { state.layout = '1'; state.cells = []; }
 build();
 setInterval(refreshScores, 20000);
+setInterval(checkBreaks, BREAK_CHECK);
 refreshScores();
 loadConfig().catch(() => {});
 

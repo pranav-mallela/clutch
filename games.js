@@ -90,4 +90,4 @@ async function todaysGames({ all = false } = {}) {
 }
 
 let leagueLogo = '';   // from the last scoreboard, served live by ESPN like the team logos
-module.exports = { todaysGames, getSettings, writeConfig, getLeagueLogo: () => leagueLogo };
+module.exports = { SCOREBOARD, todaysGames, getSettings, writeConfig, getLeagueLogo: () => leagueLogo };
