@@ -157,11 +157,13 @@ On the app:
 3. On an iPhone, tap Share in Safari, then **Add to Home Screen**. The remote then opens full screen like an app.
 
 On the web remote:
-- **On your Mac** mirrors what's on screen. Tap a tile to hear it (with one big window it also
+- **On your Mac** mirrors what's on screen, with small games in the same corners as on the Mac, drawn bigger so they're easy to tap. Tap a tile to hear it (with one big window it also
   becomes the big one); press and hold to close it.
 - The three view buttons, the same as Clutch's control bar: one game, one big window plus small
   ones, or equal tiles.
 - The **sound button** mutes everything; tap it again to bring back the game you were hearing.
+- The **volume** slider, or **−** and **+**, turns the game you're hearing up or down. It's the same volume as Clutch's
+  own slider, not the Mac's.
 - Tap any game in the list to watch it on your Mac with its sound.
 
 ### One phone at a time
@@ -173,7 +175,7 @@ the web remote) or in Clutch's Settings → Phone remote → **Unpair**. Each co
 **New code** makes another.
 
 A paired phone can only do what Clutch's own controls do (open one of tonight's games, listen,
-close, change the view or layout, mute); it can't open other web addresses. Turn **Remote
+close, change the view or layout, mute, change the volume); it can't open other web addresses. Turn **Remote
 control** off to stop Clutch listening on the network. The remote uses port 8787; if macOS asks
 whether Clutch may accept incoming connections, allow it.
 

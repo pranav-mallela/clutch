@@ -8,11 +8,15 @@ struct RemoteState: Decodable, Equatable {
     var layout: String?
     var view: String?          // "speaker" (1 big) or "gallery" (equal); nil for one game or a free grid
     var grid: GridSpec?
+    var aspect: Double?        // width / height of the Mac's window
     var maxGames: Int?
+    var volume: Int?           // 0 to 100 for the game you're hearing; nil with no video, or from an older Clutch
     var windowOpen: Bool?      // Clutch's window on the Mac; nil from an older Clutch (treat as open)
     var mac: String?           // the Mac's name, for the header chip
 
     var shown: [Cell] { cells.filter(\.loaded) }
+    /// Small games float on the big one, and Clutch says where each is (older ones don't)
+    var floating: Bool { cells.count > 1 && cells.allSatisfy { $0.rect?.count == 4 } }
     var listening: Bool { cells.contains { $0.audio } }
     var macClosed: Bool { windowOpen == false }
 }
@@ -58,6 +62,7 @@ struct Cell: Decodable, Equatable {
     var game: Game?
     var loaded: Bool
     var audio: Bool
+    var rect: [Double]?        // left, top, width, height in fractions of the Mac's window, when small games float on the big one
 }
 
 /// CSS grid tracks and slots from Clutch, e.g. cols "3fr 1fr", slot ["1", "1 / span 3"]
@@ -99,9 +104,10 @@ struct GridSpec: Decodable, Equatable {
 /// A command for Clutch, the same set its own controls have
 enum Command: Encodable {
     case open(String), listen(String), close(String), view(String), layout(String), muteAll, unmute
+    case volume(Int)           // 0 to 100
     case window(Bool)          // open (true) or close (false) Clutch's window on the Mac
 
-    private enum K: String, CodingKey { case action, espnId, view, layout, open }
+    private enum K: String, CodingKey { case action, espnId, view, layout, open, value }
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: K.self)
         switch self {
@@ -112,6 +118,7 @@ enum Command: Encodable {
         case .layout(let l): try c.encode("layout", forKey: .action); try c.encode(l, forKey: .layout)
         case .muteAll: try c.encode("muteAll", forKey: .action)
         case .unmute: try c.encode("unmute", forKey: .action)
+        case .volume(let v): try c.encode("volume", forKey: .action); try c.encode(v, forKey: .value)
         case .window(let open): try c.encode("window", forKey: .action); try c.encode(open, forKey: .open)
         }
     }

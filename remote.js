@@ -17,7 +17,7 @@ const QRCode = require('qrcode');
 
 const PORT = +process.env.MV_REMOTE_PORT || 8787;
 const PAGE_DIR = path.join(__dirname, 'remote');
-const ACTIONS = new Set(['open', 'listen', 'close', 'view', 'layout', 'muteAll', 'unmute', 'window']);
+const ACTIONS = new Set(['open', 'listen', 'close', 'view', 'layout', 'muteAll', 'unmute', 'volume', 'window']);
 const LAYOUTS = new Set(['1', '2s', '2g', '3s', '3g', '4s', '4g']);
 
 let host = null;            // the grid page's webContents (null while Clutch's window is closed)
@@ -157,6 +157,10 @@ async function handle(req, res) {
     if (cmd.action === 'layout') {
       if (!LAYOUTS.has(cmd.layout)) return send(res, 400, { error: 'Unknown layout' });
       clean.layout = cmd.layout;
+    }
+    if (cmd.action === 'volume') {   // 0 to 100
+      if (typeof cmd.value !== 'number' || !isFinite(cmd.value)) return send(res, 400, { error: 'Unknown volume' });
+      clean.value = Math.round(Math.max(0, Math.min(100, cmd.value)));
     }
     if (!windowOpen()) return send(res, 503, { error: 'Clutch’s window is closed on your Mac' });
     host.send('mv-remote-cmd', clean);

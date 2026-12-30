@@ -12,6 +12,7 @@ enum Theme {
     static let live = Color(red: 1.0, green: 0.42, blue: 0.42)       // #ff6b6b
     static let card = Color.white.opacity(0.07)
     static let tile = Color(red: 0.11, green: 0.11, blue: 0.118)     // #1c1c1e
+    static let floatingTile = Color(red: 0.173, green: 0.173, blue: 0.18)   // #2c2c2e: a small game on the big one
     static let screen = Color(red: 0.047, green: 0.047, blue: 0.051) // #0c0c0d
     static let ok = Color(red: 0.188, green: 0.82, blue: 0.345)      // #30d158
 }

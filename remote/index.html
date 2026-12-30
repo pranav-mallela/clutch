@@ -95,6 +95,47 @@
   .tile.big .st { font-size: 13px; }
   .tile .snd { position: absolute; top: 6px; right: 7px; width: 16px; height: 16px; color: var(--accent); }
   .tile.empty { color: var(--faint); font-size: 12px; }
+  /* Small games floating on the big one, in the same corners as on the Mac but bigger, to read and tap */
+  .screen.pip { display: block; position: relative; padding: 0; overflow: hidden; }
+  .screen.pip .tile { position: absolute; font-size: 15px; line-height: 20px; gap: 0; border-radius: 10px;
+    background: #2c2c2e; box-shadow: 0 0 0 1px rgba(255,255,255,.18), 0 3px 10px rgba(0,0,0,.5); }
+  .screen.pip .tile:active { background: #48484a; }
+  .screen.pip .tile .ln { align-items: center; gap: 5px; font-weight: 700; }
+  .screen.pip .tile .ln img, .screen.pip .tile .ln i { width: 18px; height: 18px; object-fit: contain; flex: none; }
+  .screen.pip .tile .ln b { font-weight: inherit; min-width: 36px; }
+  .screen.pip .tile .ln span { font-size: 13px; min-width: 24px; text-align: right; }
+  .screen.pip .tile .st { font-size: 10px; line-height: 13px; white-space: nowrap; }
+  .screen.pip .tile .snd { width: 12px; height: 12px; top: auto; bottom: 5px; right: 6px; }
+  .screen.pip .tile.audio { box-shadow: inset 0 0 0 2px var(--accent), 0 3px 10px rgba(0,0,0,.5); }
+  .screen.pip .tile.big { font-size: 17px; line-height: 24px; border-radius: 13px; background: #1c1c1e; box-shadow: none; }
+  .screen.pip .tile.big:active { transform: none; background: #1c1c1e; }
+  .screen.pip .tile.big.audio { box-shadow: inset 0 0 0 2px var(--accent); }
+  .screen.pip .tile.big .ln span { font-size: 16px; min-width: 28px; }
+  .screen.pip .tile.big .st { font-size: 12px; line-height: 16px; }
+  .screen.pip .tile.big .snd { width: 18px; height: 18px; top: 9px; bottom: auto; left: 10px; right: auto; }   /* the right side has small games */
+  /* One game: a scoreboard that fills the screen */
+  .screen.one { display: block; padding: 0; overflow: hidden; }
+  .screen.one .tile { height: 100%; border-radius: 13px; flex-direction: row; justify-content: center; gap: 0; font-size: 17px; }
+  .screen.one .tile:active { transform: none; }
+  .screen.one .tm { width: 27%; display: flex; flex-direction: column; align-items: center; gap: 6px; font-weight: 700; }
+  .screen.one .tm img, .screen.one .tm i { width: 56px; height: 56px; object-fit: contain; }
+  .screen.one .mid { width: 42%; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .screen.one .pts { display: flex; align-items: center; gap: 10px; font-size: 32px; font-weight: 700; line-height: 1.1; }
+  .screen.one .pts u { width: 8px; height: 2px; border-radius: 1px; background: var(--faint); }
+  .screen.one .pts .lose { color: var(--faint); }
+  .screen.one .tile .st { font-size: 14px; font-weight: 500; white-space: nowrap; }
+  .screen.one .tile .st.at { font-size: 20px; color: var(--text); font-weight: 600; }
+  .screen.one .tile .snd { width: 18px; height: 18px; top: 10px; right: 11px; }
+  @media (max-width: 350px) {   /* the narrowest phones */
+    .screen.one .tm img, .screen.one .tm i { width: 46px; height: 46px; }
+    .screen.one .pts { font-size: 27px; gap: 7px; }
+    .screen.pip .tile, .screen.pip .tile.big { font-size: 13px; line-height: 17px; }
+    .screen.pip .tile .ln, .screen.pip .tile.big .ln { gap: 4px; }
+    .screen.pip .tile .ln img, .screen.pip .tile .ln i { width: 15px; height: 15px; }
+    .screen.pip .tile .ln b { min-width: 31px; }
+    .screen.pip .tile .ln span, .screen.pip .tile.big .ln span { font-size: 12px; min-width: 22px; }
+    .screen.pip .tile .st { line-height: 12px; }
+  }
   .screen.none { display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: 14px; }
 
   .controls { display: flex; gap: 8px; margin-top: 10px; }
@@ -109,6 +150,23 @@
   #muteBtn svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round;
     stroke-linejoin: round; }
   .pill { height: 38px; padding: 0 16px; border-radius: 10px; background: var(--card); font-size: 14px; font-weight: 500; }
+  /* Volume: a thin line with a basketball for a knob. The touch areas are bigger than they look */
+  .volRow { --ball: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='19' fill='%23f58a2c'/%3E%3Cg fill='none' stroke='%23291408' stroke-width='2.4'%3E%3Ccircle cx='20' cy='20' r='18.8'/%3E%3Cpath d='M20 1v38M1 20h38M7 6.5c8 8 8 19 0 27M33 6.5c-8 8-8 19 0 27'/%3E%3C/g%3E%3C/svg%3E"); display: flex; align-items: center; height: 48px; margin: 6px 0 -4px; }
+  .volRow.off { opacity: .4; }
+  .volRow button { width: 40px; height: 48px; flex: none; display: flex; align-items: center; justify-content: center; color: var(--dim); }
+  .volRow button:active { color: #fff; }
+  .volRow svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  /* The line takes the touches: an iPhone only lets you drag a slider by its knob */
+  #volLine { flex: 1; min-width: 0; height: 48px; touch-action: none; }
+  #vol { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 48px; margin: 0; background: none; pointer-events: none; }
+  #vol::-webkit-slider-runnable-track { height: 3px; border-radius: 1.5px;
+    background: linear-gradient(to right, var(--accent) var(--v, 0%), rgba(255,255,255,.18) var(--v, 0%)); }
+  #vol::-webkit-slider-thumb { -webkit-appearance: none; width: 34px; height: 34px; border-radius: 17px; margin-top: -15.5px;
+    background: var(--ball) center / 100% 100%; box-shadow: 0 0 0 2px #000; }   /* a gap between the ball and the line */
+  #vol::-moz-range-track { height: 3px; border-radius: 1.5px; background: rgba(255,255,255,.18); }
+  #vol::-moz-range-progress { height: 3px; border-radius: 1.5px; background: var(--accent); }
+  #vol::-moz-range-thumb { width: 34px; height: 34px; border: 0; border-radius: 17px;
+    background: var(--ball) center / 100% 100%; box-shadow: 0 0 0 2px #000; }
   .tip { color: var(--faint); font-size: 12px; margin: 8px 4px 0; }
 
   .g { display: block; width: 100%; text-align: left; background: var(--card); border-radius: 14px; padding: 10px 14px;
@@ -173,10 +231,15 @@
   <div class="controls">
     <div class="seg" id="viewSeg">
       <button data-v="one" aria-label="One game"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/></svg></button>
-      <button data-v="speaker" aria-label="One big window, the rest small"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14M15 12h6"/></svg></button>
+      <button data-v="speaker" aria-label="One big window, the rest small"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="13.5" y="7.5" width="5" height="3.5" rx="1"/><rect x="13.5" y="13" width="5" height="3.5" rx="1"/></svg></button>
       <button data-v="gallery" aria-label="Equal tiles"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14M3 12h18"/></svg></button>
     </div>
     <button class="pill" id="muteBtn" aria-label="Mute"></button>
+  </div>
+  <div class="volRow" id="volRow" hidden>
+    <button id="volDown" aria-label="Volume down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+    <div id="volLine"><input id="vol" type="range" min="0" max="100" value="100" aria-label="Volume"></div>
+    <button id="volUp" aria-label="Volume up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
   </div>
   <div class="tip" id="tip"></div>
   <div id="games"></div>
@@ -323,32 +386,65 @@ function render() {
   $('live').hidden = closed;
   if (closed) return;
   renderScreen();
+  renderVolume();
   renderGames();
 }
+
+// Small games in their own corners, but bigger than on the Mac so you can read and tap them.
+// Two sit top and bottom, three fill the side. pad moves the big game's text out from under them.
+const SMALL_W = 0.35, EDGE = 0.02;
+function roomy(rects) {
+  const n = rects.length - 1, h = n > 2 ? 0.31 : 0.38;
+  const left = r => +r[0] + r[2] / 2 < 0.5;
+  const out = rects.map((r, i) => {
+    if (!i) return [0, 0, 1, 1];
+    const y = n > 2 ? EDGE + (i - 1) * (h + 0.015) : Math.min(1 - EDGE - h, Math.max(EDGE, +r[1] + r[3] / 2 - h / 2));
+    return [left(r) ? EDGE / 2 : 1 - EDGE / 2 - SMALL_W, y, SMALL_W, h];
+  });
+  const sides = new Set(rects.slice(1).map(left));
+  out.pad = sides.size > 1 ? '' : `;padding-${sides.has(true) ? 'left' : 'right'}:${SMALL_W * 100}%`;
+  return out;
+}
+const logo = (g, side) => g[side + 'Logo'] ? `<img src="${esc(g[side + 'Logo'])}" alt="">` : '<i></i>';
 
 function renderScreen() {
   const s = $('screen'), cells = state.cells || [];
   const shown = cells.filter(c => c.loaded);
   s.className = 'screen';
-  if (!shown.length) { s.classList.add('none'); s.innerHTML = 'Pick a game below'; s.removeAttribute('style'); }
+  if (!shown.length) { s.classList.add('none'); s.innerHTML = renderScreen.html = 'Pick a game below'; s.removeAttribute('style'); }
   else {
     const g = state.grid;
     const cols = g ? g.cols : `repeat(${Math.ceil(Math.sqrt(cells.length))}, 1fr)`;
     const rows = g ? g.rows : `repeat(${Math.ceil(cells.length / Math.ceil(Math.sqrt(cells.length)))}, 1fr)`;
-    s.style.gridTemplateColumns = cols; s.style.gridTemplateRows = rows;
+    s.removeAttribute('style');
+    // Clutch says where each one is when small games float on the big one; if not, they go in its grid
+    const pip = cells.length > 1 && cells.every(c => Array.isArray(c.rect));
+    if (pip) { s.classList.add('pip'); s.style.aspectRatio = Math.min(1.9, Math.max(1.2, +state.aspect || 16 / 9)); }
+    else if (cells.length === 1) s.classList.add('one');
+    else { s.style.gridTemplateColumns = cols; s.style.gridTemplateRows = rows; }
     const big = state.view === 'speaker' && state.layout !== '1' && cells.length > 1;
-    s.innerHTML = cells.map((c, i) => {
+    const spots = pip ? roomy(cells.map(c => c.rect)) : null;
+    const html = cells.map((c, i) => {
       const slot = g && g.slots[i];
-      const pos = slot ? `grid-column:${slot[0]};grid-row:${slot[1]}` : '';
-      if (!c.loaded) return `<div class="tile empty" style="${pos}">Empty</div>`;
+      const pos = pip ? ['left', 'top', 'width', 'height'].map((k, j) => `${k}:${spots[i][j] * 100}%`).join(';') + (i ? '' : spots.pad)
+        : slot ? `grid-column:${slot[0]};grid-row:${slot[1]}` : '';
+      if (!c.loaded) return `<div class="tile empty${big && i === 0 ? ' big' : ''}" style="${pos}">Empty</div>`;
       const gm = c.game, cls = 'tile' + (c.audio ? ' audio' : '') + (big && i === 0 ? ' big' : '');
       if (!gm) return `<div class="${cls}" style="${pos}">Web page${c.audio ? SOUND : ''}</div>`;
       const pre = gm.state === 'pre';
+      if (cells.length === 1) {
+        const a = +gm.awayScore, h = +gm.homeScore, done = gm.state === 'post';
+        const team = side => `<div class="tm">${logo(gm, side)}${esc(gm[side + 'Abbr'])}</div>`;
+        return `<div class="${cls}" data-id="${esc(gm.espnId)}">${c.audio ? SOUND : ''}${team('away')}<div class="mid">
+          ${pre ? '' : `<div class="pts"><span${done && a < h ? ' class="lose"' : ''}>${esc(gm.awayScore)}</span><u></u><span${done && h < a ? ' class="lose"' : ''}>${esc(gm.homeScore)}</span></div>`}
+          <div class="st${gm.state === 'in' ? ' live' : pre ? ' at' : ''}">${esc(gm.status)}</div></div>${team('home')}</div>`;
+      }
       return `<div class="${cls}" style="${pos}" data-id="${esc(gm.espnId)}">${c.audio ? SOUND : ''}
-        <div class="ln">${esc(gm.awayAbbr)}${pre ? '' : ` <span>${esc(gm.awayScore)}</span>`}</div>
-        <div class="ln">${esc(gm.homeAbbr)}${pre ? '' : ` <span>${esc(gm.homeScore)}</span>`}</div>
+        ${['away', 'home'].map(side => `<div class="ln">${pip ? logo(gm, side) : ''}<b>${esc(gm[side + 'Abbr'])}</b>${pre ? '' : ` <span>${esc(gm[side + 'Score'])}</span>`}</div>`).join('')}
         <div class="st${gm.state === 'in' ? ' live' : ''}">${esc(gm.status)}</div></div>`;
     }).join('');
+    // Redraw only what changed: replacing a tile while you're tapping it would lose the tap
+    if (html !== renderScreen.html || s.innerHTML === '') s.innerHTML = renderScreen.html = html;
   }
   // One game, 1 big + small, equal: like Clutch's control bar. From one game, the other two go back to two games.
   const single = state.layout === '1', multi = single || (shown.length > 1 && !!state.view);
@@ -431,6 +527,53 @@ $('muteBtn').onclick = () => {
   const cells = (state && state.cells) || [];
   cmd({ action: cells.some(c => c.audio) ? 'muteAll' : 'unmute' });   // Unmute: Clutch brings back the game you heard last
 };
+// Volume of the game you're hearing. The slider is yours while you move it (and a moment
+// after); otherwise it follows the Mac. One update is on its way at a time, then the latest.
+let volTouched = 0, volSending = false, volTimer = null;
+const VOL_STEP = 10, VOL_HOLD = 1000;
+function drawVolume(v) {
+  $('vol').value = v;
+  $('vol').style.setProperty('--v', v + '%');
+}
+function renderVolume() {
+  const v = state.volume, has = typeof v === 'number';
+  $('volRow').hidden = v === undefined;   // a Clutch from before this
+  $('volRow').classList.toggle('off', !has);
+  ['vol', 'volDown', 'volUp'].forEach(id => { $(id).disabled = !has; });
+  if (has && Date.now() - volTouched >= VOL_HOLD) drawVolume(v);
+}
+async function setVolume(v) {
+  v = Math.max(0, Math.min(100, Math.round(v)));
+  drawVolume(v);
+  volTouched = Date.now();
+  clearTimeout(volTimer);
+  volTimer = setTimeout(() => { if (state) renderVolume(); }, VOL_HOLD + 50);   // then show what the Mac has
+  if (volSending) return;
+  volSending = true;
+  let sent;
+  do { sent = +$('vol').value; await cmd({ action: 'volume', value: sent }); } while (+$('vol').value !== sent && Date.now() - volTouched < VOL_HOLD);
+  volSending = false;
+}
+$('vol').addEventListener('input', () => setVolume(+$('vol').value));   // keyboard and VoiceOver
+// Drag anywhere along the line. On or near the ball it moves with your finger; further away it comes to you
+(() => {
+  const line = $('volLine'), BALL = 34, NEAR = 30;
+  let id = null, off = 0;
+  const at = e => { const r = line.getBoundingClientRect(); return { x: e.clientX - r.left - BALL / 2, room: r.width - BALL }; };
+  const move = e => { const { x, room } = at(e); setVolume((x - off) / room * 100); };
+  line.addEventListener('pointerdown', e => {
+    if ($('vol').disabled || id !== null) return;
+    id = e.pointerId;
+    line.setPointerCapture(id);
+    const { x, room } = at(e), d = x - $('vol').value / 100 * room;
+    off = Math.abs(d) <= NEAR ? d : 0;
+    move(e);
+  });
+  line.addEventListener('pointermove', e => { if (e.pointerId === id) move(e); });
+  for (const ev of ['pointerup', 'pointercancel']) line.addEventListener(ev, e => { if (e.pointerId === id) id = null; });
+})();
+$('volDown').onclick = () => setVolume(+$('vol').value - VOL_STEP);
+$('volUp').onclick = () => setVolume(+$('vol').value + VOL_STEP);
 // Unpair tells Clutch too, so another phone can pair
 // Open or close Clutch's window on the Mac (Clutch keeps running, so it can open again)
 $('openMac').onclick = () => cmd({ action: 'window', open: true });

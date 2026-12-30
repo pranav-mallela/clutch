@@ -23,6 +23,12 @@ struct RemoteView: View {
                     SectionTitle(text: "On your Mac")
                     ScreenPreview(state: state) { cmd in run(cmd) }
                     controls.padding(.top, 10)
+                    if let volume = state.volume {
+                        VolumeRow(volume: volume) { v in
+                            if let err = await client.send(.volume(v)) { show(err) }
+                        }
+                        .padding(.top, 6).padding(.bottom, -4)
+                    }
                     if !state.shown.isEmpty {
                         Text(state.view == "speaker" && state.layout != "1"
                              ? "Tap a game to hear it and make it big. Press and hold to close it."
@@ -234,6 +240,100 @@ struct RemoteView: View {
     }
 }
 
+/// Volume of the game you're hearing: a slider, and buttons for small steps. It's yours while
+/// you move it (and a moment after); otherwise it follows the Mac.
+struct VolumeRow: View {
+    let volume: Int
+    let send: (Int) async -> Void
+    @State private var value = 0.0
+    @State private var touched = Date.distantPast
+    @State private var sending = false
+    @State private var grab: CGFloat?      // where on the ball your finger is
+
+    private static let hold = 1.0
+    private var mine: Bool { Date().timeIntervalSince(touched) < Self.hold }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            step("minus", "Volume down", -10)
+            line
+            step("plus", "Volume up", 10)
+        }
+        .frame(height: 48)
+        .onAppear { value = Double(volume) }
+        .onChange(of: volume) { _, v in if !mine { value = Double(v) } }
+        .task(id: touched) {   // once you let go, show what the Mac has
+            guard mine else { return }
+            try? await Task.sleep(for: .seconds(Self.hold + 0.05))
+            if !Task.isCancelled { value = Double(volume) }
+        }
+    }
+
+    /// A thin line with a basketball for a knob (the system's is much thicker). Drag anywhere on it
+    private var line: some View {
+        let knob: CGFloat = 34
+        return GeometryReader { geo in
+            let room = max(1, geo.size.width - knob), x = room * value / 100
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.18)).frame(height: 3)
+                Capsule().fill(Theme.accent).frame(width: x + knob / 2, height: 3)
+                Basketball().frame(width: knob, height: knob)
+                    .background(Circle().fill(.black).padding(-2))   // a gap between the ball and the line
+                    .offset(x: x)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { g in   // near the ball it moves with your finger; further away it comes to you
+                    let start = g.startLocation.x - knob / 2
+                    if grab == nil { grab = abs(start - x) <= 30 ? start - x : 0 }
+                    set((g.location.x - knob / 2 - (grab ?? 0)) / room * 100)
+                }
+                .onEnded { _ in grab = nil })
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Volume").accessibilityValue("\(Int(value)) percent")
+        .accessibilityAdjustableAction { set(value + ($0 == .increment ? 10 : -10)) }
+    }
+
+    private func step(_ icon: String, _ label: String, _ by: Double) -> some View {
+        Button { Haptics.tap(); set(value + by) } label: {
+            Image(systemName: icon).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.dim)
+                .frame(width: 40, height: 48).contentShape(Rectangle())
+        }
+        .accessibilityLabel(label)
+    }
+
+    private func set(_ v: Double) {
+        value = min(100, max(0, v.rounded()))
+        touched = Date()
+        guard !sending else { return }   // one update on its way at a time, then the latest
+        sending = true
+        Task {
+            var sent: Double
+            repeat { sent = value; await send(Int(sent)) } while value != sent && mine
+            sending = false
+        }
+    }
+}
+
+/// The volume slider's knob
+struct Basketball: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let k = min(size.width, size.height) / 40
+            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * k, y: y * k) }
+            ctx.fill(Path(ellipseIn: CGRect(x: k, y: k, width: 38 * k, height: 38 * k)), with: .color(Color(red: 0.961, green: 0.541, blue: 0.173)))
+            var seams = Path(ellipseIn: CGRect(x: 1.2 * k, y: 1.2 * k, width: 37.6 * k, height: 37.6 * k))
+            seams.move(to: p(20, 1)); seams.addLine(to: p(20, 39))
+            seams.move(to: p(1, 20)); seams.addLine(to: p(39, 20))
+            seams.move(to: p(7, 6.5)); seams.addCurve(to: p(7, 33.5), control1: p(15, 14.5), control2: p(15, 25.5))
+            seams.move(to: p(33, 6.5)); seams.addCurve(to: p(33, 33.5), control1: p(25, 14.5), control2: p(25, 25.5))
+            ctx.stroke(seams, with: .color(Color(red: 0.161, green: 0.078, blue: 0.031)), lineWidth: 2.4 * k)
+        }
+    }
+}
+
 /// Clutch's view icons (ICON.one / spot / equal in index.html), drawn on the same 24 × 24 grid
 struct ViewIcon: Shape {
     enum Kind { case one, spot, equal }
@@ -247,7 +347,11 @@ struct ViewIcon: Shape {
         func line(_ a: CGPoint, _ b: CGPoint) { path.move(to: a); path.addLine(to: b) }
         switch kind {
         case .one: break
-        case .spot: line(p(15, 5), p(15, 19)); line(p(15, 12), p(21, 12))
+        case .spot:
+            for y in [7.5, 13] {
+                path.addRoundedRect(in: CGRect(origin: p(13.5, y), size: CGSize(width: 5 * k, height: 3.5 * k)),
+                                    cornerSize: CGSize(width: k, height: k))
+            }
         case .equal: line(p(12, 5), p(12, 19)); line(p(3, 12), p(21, 12))
         }
         return path

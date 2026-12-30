@@ -455,7 +455,7 @@ const ICON = {
   quiet: '<path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>',
   muted: '<path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
   one: '<rect x="3" y="5" width="18" height="14" rx="2"/>',
-  spot: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14M15 12h6"/>',
+  spot: '<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="13.5" y="7.5" width="5" height="3.5" rx="1"/><rect x="13.5" y="13" width="5" height="3.5" rx="1"/>',
   equal: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14M3 12h18"/>',
   grid: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14M15 5v14M3 12h18"/>',
   list: '<path d="M4 6h16M4 12h16M4 18h10"/>',
@@ -686,7 +686,8 @@ function makeCell(saved) {
 // Fixed layouts for 1-4 games. Two views, like Zoom. Slots are [column, row],
 // filled in order of recency: slot 0 holds the game you picked most recently.
 //   speaker: one big window for the most recent game, the rest small. On the Mac the big one
-//     fills the window and the rest float on it (body.pip); the phone shows them side by side
+//     fills the window and the rest float on it (body.pip), here and on the phone; these
+//     side-by-side slots are for remotes from before that
 //   gallery: equal-size tiles (3 games: two on top, one centred below)
 const VIEWS = {
   speaker: {
@@ -1003,6 +1004,7 @@ function showCapsule() {
   $('vol').disabled = !st;
   if (st && !volDragging) { $('vol').value = Math.round(st.volume * 100); }
   $('vol').style.setProperty('--v', $('vol').value + '%');
+  if (volumeNow() !== showCapsule.sent) { showCapsule.sent = volumeNow(); publishState(); }   // the phone's slider follows
   const n = state.layout, L = layoutFor(n), g = viewFor(n) === 'gallery';
   $('cOne').classList.toggle('sel', n === '1');
   $('cSpot').classList.toggle('sel', !!L && n !== '1' && !g);
@@ -1028,7 +1030,9 @@ $('cSound').onclick = () => {
 };
 $('vol').addEventListener('pointerdown', () => { volDragging = true; });
 $('vol').addEventListener('change', () => { volDragging = false; });
-$('vol').addEventListener('input', () => {
+$('vol').addEventListener('input', applyVolume);
+// Give the game you're hearing the slider's volume
+function applyVolume() {
   const t = target(), v = $('vol').value / 100;
   $('vol').style.setProperty('--v', $('vol').value + '%');
   if (!t) return;
@@ -1039,7 +1043,20 @@ $('vol').addEventListener('input', () => {
     volBusy = false;
     if (Math.abs($('vol').value / 100 - v) > 0.001) control(t, 'volume', $('vol').value / 100);
   });
-});
+}
+// The phone moved the volume (0 to 100): move the slider here too, and hold it there while
+// more may be on the way, as when you drag it here
+let volHold;
+function remoteVolume(v) {
+  if ($('vol').disabled) return;
+  volDragging = true;
+  clearTimeout(volHold);
+  volHold = setTimeout(() => { volDragging = false; }, 600);
+  $('vol').value = v;
+  applyVolume();
+}
+// What the phone's slider shows: null while there's no video to turn up or down
+const volumeNow = () => ($('vol').disabled ? null : +$('vol').value);
 $('cOne').onclick = () => setLayout('1');
 $('cSpot').onclick = () => setViewNow('speaker');
 $('cEqual').onclick = () => setViewNow('gallery');
@@ -1310,10 +1327,14 @@ function placeSmall() {
   const wide = 0.24 * innerHeight * 16 / 9 + 16;
   const clearRight = at + BUG_REACH < 1 - wide / innerWidth, clearLeft = at - BUG_REACH > wide / innerWidth;
   const second = at == null ? 'above' : clearRight ? 'bottom right' : clearLeft ? 'bottom left' : 'above';
+  let moved = false;
   cells.forEach(c => {
     const i = small.indexOf(c), spot = pip && i >= 0 && small.length <= 2 ? ['top right', second][i] : '';
+    if ((c.el.dataset.at || '') === spot) return;
     if (spot) c.el.dataset.at = spot; else delete c.el.dataset.at;
+    moved = true;
   });
+  if (moved) publishState();   // the phone shows them where they are
 }
 let looks = 0;
 async function lookForPlayers() {
@@ -1446,7 +1467,12 @@ function publishState() {
   if (!window.mvRemote || pubTimer) return;
   pubTimer = setTimeout(() => {
     pubTimer = null;
-    const n = state.layout, L = layoutFor(n);
+    const n = state.layout, L = layoutFor(n), pip = document.body.classList.contains('pip');
+    // Where a cell is, [left, top, width, height] in fractions of the window, when small ones float on the big one
+    const rect = c => {
+      const r = c.el.getBoundingClientRect(), of = (v, whole) => Math.round(v / whole * 1e4) / 1e4;
+      return [of(r.left, innerWidth), of(r.top, innerHeight), of(r.width, innerWidth), of(r.height, innerHeight)];
+    };
     const pick = g => g && {
       espnId: g.espnId, state: g.state,
       status: g.state === 'in' ? fmtStatus(g) : g.state === 'pre' ? startTime(g) : g.status,
@@ -1456,10 +1482,12 @@ function publishState() {
     };
     window.mvRemote.publish({
       games: sbGames.map(pick),
-      cells: ordered().map(c => ({ game: c.url ? pick(c.game) || null : null, loaded: !!c.url, audio: !!c.url && !c.muted })),
+      cells: ordered().map(c => ({ game: c.url ? pick(c.game) || null : null, loaded: !!c.url, audio: !!c.url && !c.muted,
+        ...(pip ? { rect: rect(c) } : {}) })),
+      aspect: Math.round(innerWidth / innerHeight * 1e3) / 1e3,
       layout: n, view: L && n !== '1' ? viewFor(n) : null,
       grid: L ? { cols: L.cols, rows: L.rows, slots: L.slots } : null,
-      maxGames: MAX_GAMES,
+      maxGames: MAX_GAMES, volume: volumeNow(),
     });
   }, 120);
 }
@@ -1480,6 +1508,7 @@ if (window.mvRemote) window.mvRemote.onCommand(cmd => {
   else if (cmd.action === 'layout') setLayout(cmd.layout);
   else if (cmd.action === 'muteAll') muteAll();
   else if (cmd.action === 'unmute') unmuteLast();
+  else if (cmd.action === 'volume') remoteVolume(cmd.value);
   showCapsule();
   renderDrawer();
 });
@@ -1672,6 +1701,7 @@ build();
 setInterval(refreshScores, 20000);
 setInterval(checkBreaks, BREAK_CHECK);
 setInterval(lookForPlayers, LOOK_EVERY);
+addEventListener('resize', publishState);   // the phone's copy of the screen keeps its shape
 refreshScores();
 loadConfig().catch(() => {});
 
