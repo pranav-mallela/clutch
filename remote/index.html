@@ -639,11 +639,19 @@ $('unpair').onclick = async () => {
 // --- Start -----------------------------------------------------------------
 const urlCode = new URLSearchParams(location.search).get('code');
 if (urlCode) history.replaceState(null, '', '/');   // keep the code out of the saved Home Screen link
-if (token) start();
-else {
+const scanned = /^\d{6}$/.test(urlCode || '');
+(async () => {
+  if (token && scanned) {
+    // Scanned with an old pairing still saved here: if Clutch has dropped it, use the new code
+    try {
+      const r = await fetch('/api/state', { headers: { Authorization: 'Bearer ' + token } });
+      if (r.status === 401) { localStorage.removeItem(KEY); token = ''; }
+    } catch {}   // can't reach Clutch: start() says so and keeps trying
+  }
+  if (token) return start();
   showPair();
-  if (/^\d{6}$/.test(urlCode || '')) { $('codeIn').value = urlCode; drawDigits(); pair(); }
-}
+  if (scanned) { $('codeIn').value = urlCode; drawDigits(); pair(); }
+})();
 </script>
 </body>
 </html>
