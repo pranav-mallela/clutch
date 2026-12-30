@@ -33,6 +33,29 @@
   .ring { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
   body.multi .cell.audio .ring { box-shadow: inset 0 0 0 2px var(--accent); }
 
+  /* One big window: it fills the whole window, and the small ones float on it,
+     spaced evenly down the right, above the broadcast's score bug (NBC's stands in the bottom right corner) */
+  body.pip #grid { display: block; padding: 0; }
+  body.pip .cell { position: absolute; }
+  body.pip .cell.big { inset: 0; border-radius: 0; }
+  body.pip .cell.small { --h: min(13.5vw, (78vh - 40px) / 3);   /* three always fit */
+    height: var(--h); width: calc(var(--h) * 16 / 9); right: 16px; z-index: 1;
+    --gap: calc((78vh - var(--n) * var(--h)) / (var(--n) + 1));
+    top: calc(var(--gap) + var(--i) * (var(--h) + var(--gap)));
+    box-shadow: 0 0 0 1px rgba(255,255,255,.16), 0 8px 28px rgba(0,0,0,.55); }
+  /* One or two go in the corners, out of the middle where most of the play is (placeSmall) */
+  body.pip .cell.small[data-at] { top: 16px; }
+  body.pip .cell.small[data-at="above"] { top: calc(78vh - var(--h)); }   /* right, above a score bug in the corner */
+  body.pip .cell.small[data-at="bottom right"], body.pip .cell.small[data-at="bottom left"] { top: auto; bottom: 16px; }
+  body.pip .cell.small[data-at="bottom left"], body.pip .cell.small[data-at="top left"] { right: auto; left: 16px; }
+  body.pip .cell.small { transition: opacity .2s; }
+  body.pip:not(.chrome) .cell.small.away { opacity: 0; }   /* a player or ref is behind it; moving the mouse brings it back */
+  body.pip .cell.big .ring { display: none; }   /* no frame around the whole screen */
+  body.pip .cell.big .acts { background: none; align-items: flex-start; justify-content: flex-start; padding: 32px 0 0 100px; }   /* beside the window buttons */
+  body.pip .cell.big .a-big { display: none; }
+  body.pip .cell.small .acts button { width: 38px; height: 38px; }
+  body.pip .cell.small .empty p, body.pip .cell.small .empty input { display: none; }
+
   .bug { position: absolute; right: 18px; top: 16px; height: 40px; border-radius: 20px; padding: 0 15px 0 13px;
     display: flex; align-items: center; gap: 13px; font-size: 14px; font-variant-numeric: tabular-nums;
     pointer-events: none; white-space: nowrap; }
@@ -114,7 +137,7 @@
   body.chrome:not(.panel) #caption { opacity: 1; }
   #shade { position: fixed; left: 0; right: 0; bottom: 0; height: 200px; pointer-events: none; z-index: 4; opacity: 0;
     background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.55)); }
-  body.chrome:not(.panel):not(.multi) #shade { opacity: 1; }
+  body.chrome:not(.panel):not(.multi) #shade, body.pip.chrome:not(.panel) #shade { opacity: 1; }
   #toast { position: fixed; left: 50%; top: 22px; transform: translate(-50%, -8px); height: 36px; border-radius: 18px;
     padding: 0 16px; display: flex; align-items: center; font-size: 13px; z-index: 40; opacity: 0; pointer-events: none; }
   #toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -171,6 +194,8 @@
   .lay .pic { width: 100%; height: 50px; border-radius: 8px; padding: 4px; background: rgba(255,255,255,.06); display: grid; gap: 3px; }
   .lay .pic span { border-radius: 2px; background: rgba(255,255,255,.25); }
   .lay .pic span:first-child { background: rgba(255,255,255,.55); }
+  .lay .pic.over { gap: 0; }
+  .lay .pic.over span:not(:first-child) { background: #2c2c2e; margin: 1.5px 3px 1.5px 0; }
   .lay .pic.eq span { background: rgba(255,255,255,.4); }
   .lay em { font-style: normal; font-size: 11px; color: var(--dim); text-align: center; }
   .lay.sel .pic { box-shadow: 0 0 0 2px var(--accent); }
@@ -342,6 +367,7 @@
       <div class="ln"><span>Hide controls after</span><div class="tseg" data-k="hideAfter"><button data-v="1">1 s</button><button data-v="2">2 s</button><button data-v="5">5 s</button></div></div>
       <div class="ln"><span>Flash when the score changes</span><button class="sw" role="switch" data-k="flash" aria-label="Flash when the score changes"></button></div>
       <div class="ln"><span>Alert when a game restarts<small>The game glows, with a horn for the big window</small></span><button class="sw" role="switch" data-k="restartAlert" aria-label="Alert when a game restarts"></button></div>
+      <div class="ln"><span>Hide small games over the action<small id="dodgeSub">When a player or ref is behind one</small></span><button class="sw" role="switch" data-k="dodge" aria-label="Hide small games over the action"></button></div>
     </div>
     <div class="sec">Video</div>
     <div class="grp">
@@ -450,7 +476,7 @@ let state;
 try { state = JSON.parse(localStorage.getItem('multiview')); } catch (e) {}
 if (!state || !state.cells) state = { cols: 2, rows: 2, cells: [] };
 // Settings kept with the layout (older saves won't have them)
-state = { exclusive: true, followBig: true, scoreBug: 'compact', hideAfter: 2, flash: true, restartAlert: true, fill: true, pairAtLaunch: true, ...state };
+state = { exclusive: true, followBig: true, scoreBug: 'compact', hideAfter: 2, flash: true, restartAlert: true, dodge: true, fill: true, pairAtLaunch: true, ...state };
 let cells = [];          // { el, wv, muted, url, label, game, ... }
 let remoteInfo = { enabled: false };   // phone remote status (remote.js)
 let pubTimer = null;                   // batches state updates to the phone
@@ -659,7 +685,8 @@ function makeCell(saved) {
 // --- Layouts ------------------------------------------------------------
 // Fixed layouts for 1-4 games. Two views, like Zoom. Slots are [column, row],
 // filled in order of recency: slot 0 holds the game you picked most recently.
-//   speaker: one big window for the most recent game, the rest small beside it
+//   speaker: one big window for the most recent game, the rest small. On the Mac the big one
+//     fills the window and the rest float on it (body.pip); the phone shows them side by side
 //   gallery: equal-size tiles (3 games: two on top, one centred below)
 const VIEWS = {
   speaker: {
@@ -722,13 +749,17 @@ function arrange() {
   const L = layoutFor(state.layout);
   const speaker = !!L && viewFor(state.layout) !== 'gallery';
   document.body.classList.toggle('multi', cells.length > 1);
+  document.body.classList.toggle('pip', speaker && cells.length > 1);   // small windows over the big one
   ordered().forEach((c, i) => {
     const slot = L ? L.slots[i] : [String(i % state.cols + 1), String(Math.floor(i / state.cols) + 1)];
     c.el.style.gridColumn = slot ? slot[0] : '';
     c.el.style.gridRow = slot ? slot[1] : '';
+    c.el.style.setProperty('--i', i - 1);   // place among the small windows, of --n
+    c.el.style.setProperty('--n', cells.length - 1);
     c.el.classList.toggle('big', speaker && i === 0 && cells.length > 1);
     c.el.classList.toggle('small', (speaker && i > 0) || (!L && cells.length > 4));
   });
+  placeSmall();
   showNextToReplace();
   cells.forEach(updateBug);
   showCapsule();
@@ -951,8 +982,9 @@ function onPageActivity(a) {
   if (a.kind === 'down') { closePanels(); activity(); return; }
   activity();
   if (typeof a.x !== 'number') return;
-  const c = cells.find(c => { const r = c.el.getBoundingClientRect();
+  const under = cells.filter(c => { const r = c.el.getBoundingClientRect();
     return a.x >= r.left && a.x < r.right && a.y >= r.top && a.y < r.bottom; });
+  const c = under.find(c => c.el.classList.contains('small')) || under[0];   // small windows sit on the big one
   if (c) setHover(c);
   // Push the pointer to the left edge of the window to bring up the scores
   if (a.x <= 2 && a.y > 40 && !panelOpen()) openDrawer(true);
@@ -1174,7 +1206,7 @@ const BREAK_CHECK = 6000, RESTART_SHOW = 10000;
 const RESTART_STALE = 180000;   // the Mac slept through it: too late to be news
 let onBreak = {};               // espnId -> true while that game is in a break
 async function checkBreaks() {
-  if (!state.restartAlert || !window.mvBreaks) { onBreak = {}; return; }
+  if (!(state.restartAlert || state.dodge) || !window.mvBreaks) { onBreak = {}; return; }
   const live = cells.filter(c => c.url && c.game && c.game.state === 'in').map(c => c.game.espnId);
   for (const id of Object.keys(onBreak)) if (!live.includes(id)) delete onBreak[id];
   if (!live.length) return;
@@ -1183,7 +1215,7 @@ async function checkBreaks() {
     const back = onBreak[id] && b && b.over && Date.now() - b.at < RESTART_STALE;
     onBreak[id] = !!b && !b.over;
     const c = back && cells.find(c => c.url && c.game && c.game.espnId === id);
-    if (c) alertRestart(c);
+    if (c && state.restartAlert) alertRestart(c);
   }
 }
 function alertRestart(c) {
@@ -1220,6 +1252,103 @@ function horn(ctx = hornCtx || (hornCtx = new AudioContext())) {
   for (const o of [buzz, lfo]) { o.start(t); o.stop(end); }
 }
 
+// --- Out of the players' way ------------------------------------------------
+// With small windows over the big game, look for players and refs in the part of its picture
+// behind them (players.js) and hide any window that covers one. It's quick to hide and
+// slower to come back, so windows don't flicker. In a break they stay: it's ads or a huddle.
+const LOOK_EVERY = 250, LOOK_FROM = 0.62;   // LOOK_FROM: left edge of the part looked at
+const CLEAR_LOOKS = 4;                       // looks in a row without a player before it comes back
+let looking = false, dodgeError = '';
+// Players and refs have their feet on the court, or stand large in a close-up. Fans' feet are
+// hidden, or (courtside and on the bench) above the far sideline. That also leaves out refs
+// and coaches standing along it: someone nearly always is, and the small windows would stay hidden.
+const FAR_SIDELINE = 0.43;   // how far down the picture it can be
+const isPlayer = ([l, t, r, b, joints, feet]) => (joints >= 7 && feet > 0 && b > FAR_SIDELINE) || (joints >= 8 && b - t >= 0.45 && r - l >= 0.08);
+function dodge(people) {   // people: [left, top, right, bottom, joints, feet], in fractions of the window
+  const found = people.filter(isPlayer);
+  cells.forEach(c => {
+    if (!c.el.classList.contains('small')) { c.el.classList.remove('away'); return; }
+    const w = c.el.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+    // Joints stop at the eyes and ankles, so allow for the rest of the head, hands and feet
+    const covers = found.some(([l, t, r, b]) => (r + 0.01) * W > w.left && (l - 0.01) * W < w.right
+      && (b + 0.015) * H > w.top && (t - 0.03) * H < w.bottom);
+    c.clearLooks = covers ? 0 : (c.clearLooks || 0) + 1;
+    if (covers) c.el.classList.add('away');
+    else if (c.clearLooks >= CLEAR_LOOKS) c.el.classList.remove('away');
+  });
+}
+// Where the broadcast's score bug is: found by reading its clock, as each broadcast has its own
+// place for it. text: [[words, left, top, right, bottom], ...]. Its middle, across the picture, or null
+const PERIOD = /\b(1ST|2ND|3RD|4TH|OT|Q[1-4])\b/i;
+function findBug(text) {
+  const mid = ([, l, t, r, b]) => [(l + r) / 2, (t + b) / 2];
+  const clocks = text.map(line => {
+    const [x, y] = mid(line);
+    const period = text.some(o => PERIOD.test(o[0]) && Math.abs(mid(o)[0] - x) < 0.1 && Math.abs(mid(o)[1] - y) < 0.2);
+    const minutes = /(^|\s)\d{1,2}:[0-5]\d(?!\s*[AP]M)(\s|$)/i.test(line[0]);   // 5:59, not 10:30 PM
+    const seconds = /(^|\s):?[0-5]?\d\.\d(\s|$)/.test(line[0]);                 // the last minute: 29.6
+    return { x, score: minutes ? (period ? 3 : 2) : seconds && period ? 1 : 0 };
+  }).filter(c => c.score).sort((a, b) => b.score - a.score);
+  return clocks.length ? clocks[0].x : null;
+}
+const BUG_REACH = 0.18;   // how far a score bug can reach either side of its clock
+// The big game's score bug, once two looks in a row agree. Kept with its page, for when it's big again
+function sawBug(c, x) {
+  if (x == null) return;
+  const seen = c.bugSeen && c.bugSeen.url === c.url ? c.bugSeen : { url: c.url };
+  if (seen.last != null && Math.abs(seen.last - x) < 0.05) seen.at = x;
+  seen.last = x;
+  c.bugSeen = seen;
+  placeSmall();
+}
+// One small window goes top right. A second takes a bottom corner without the score bug; until
+// that's been found it stays above where one could be. Three keep to the right side.
+function placeSmall() {
+  const [big, ...small] = ordered();
+  const pip = document.body.classList.contains('pip');
+  const at = pip && big && big.bugSeen && big.bugSeen.url === big.url ? big.bugSeen.at : null;
+  const wide = 0.24 * innerHeight * 16 / 9 + 16;
+  const clearRight = at + BUG_REACH < 1 - wide / innerWidth, clearLeft = at - BUG_REACH > wide / innerWidth;
+  const second = at == null ? 'above' : clearRight ? 'bottom right' : clearLeft ? 'bottom left' : 'above';
+  cells.forEach(c => {
+    const i = small.indexOf(c), spot = pip && i >= 0 && small.length <= 2 ? ['top right', second][i] : '';
+    if (spot) c.el.dataset.at = spot; else delete c.el.dataset.at;
+  });
+}
+let looks = 0;
+async function lookForPlayers() {
+  if (looking) return;
+  const big = bigCell();
+  const on = window.mvLook && !dodgeError && !document.hidden
+    && document.body.classList.contains('pip') && big && big.url && big.ready && !big.loading
+    && !(big.game && onBreak[big.game.espnId]);
+  if (!on || !state.dodge) cells.forEach(c => c.el.classList.remove('away'));
+  if (!on) return;
+  const look = async (kind, l, t, r, b) => {   // edges in fractions of the window; so are the answers
+    const W = innerWidth, H = innerHeight, x = Math.round(l * W), y = Math.round(t * H);
+    const width = Math.round(r * W) - x, height = Math.round(b * H) - y;
+    const res = await window.mvLook(big.wv.getWebContentsId(), kind, { x, y, width, height }).catch(() => null);
+    if (res && res.error) { dodgeError = res.error; syncSheet(); }
+    if (!res || !res.found || bigCell() !== big) return null;
+    const place = ([l, t, r, b]) => [(x + l * width) / W, (y + t * height) / H, (x + r * width) / W, (y + b * height) / H];
+    return res.found.map(f => (kind === 'T' ? [f[0], ...place(f.slice(1))] : [...place(f), ...f.slice(4)]));
+  };
+  looking = true;
+  try {
+    const known = big.bugSeen && big.bugSeen.url === big.url && big.bugSeen.at != null;
+    if (looks++ % (known ? 40 : 8) === 0) {   // every 10 s, or 2 s until it's found
+      const text = await look('T', 0, 0.7, 1, 1);
+      if (text) sawBug(big, findBug(text));
+    }
+    if (state.dodge) {
+      const left = cells.some(c => / left$/.test(c.el.dataset.at || ''));
+      const right = await look('P', LOOK_FROM, 0, 1, 1);
+      const others = left ? await look('P', 0, 0, 1 - LOOK_FROM, 1) : [];
+      if (right && others) dodge([...right, ...others]);
+    }
+  } finally { looking = false; }
+}
+
 // Today's games: one cell per live or upcoming game (games.js, config.json)
 async function loadGames() {
   toast('Looking up games…');
@@ -1240,16 +1369,16 @@ async function loadGames() {
 // --- Settings sheet -------------------------------------------------------
 const LAYOUTS = [
   ['1', 'One game', '1fr', '1fr', [['1', '1']]],
-  ['2s', '1 big + 1', '2fr 1fr', '1fr', [['1', '1'], ['2', '1']]],
-  ['3s', '1 big + 2', '2fr 1fr', '1fr 1fr', [['1', '1 / span 2'], ['2', '1'], ['2', '2']]],
-  ['4s', '1 big + 3', '3fr 1fr', '1fr 1fr 1fr', [['1', '1 / span 3'], ['2', '1'], ['2', '2'], ['2', '3']]],
+  ['2s', '1 big + 1', '3fr 1fr', '1fr 1fr 1fr', [['1 / -1', '1 / -1'], ['2', '2']]],
+  ['3s', '1 big + 2', '3fr 1fr', '1fr 2fr 2fr 1fr', [['1 / -1', '1 / -1'], ['2', '2'], ['2', '3']]],
+  ['4s', '1 big + 3', '3fr 1fr', '1fr 1fr 1fr', [['1 / -1', '1 / -1'], ['2', '1'], ['2', '2'], ['2', '3']]],
   ['2g', 'Side by side', '1fr 1fr', '1fr', [['1', '1'], ['2', '1']]],
   ['3g', 'Equal 3', 'repeat(4, 1fr)', '1fr 1fr', [['1 / span 2', '1'], ['3 / span 2', '1'], ['2 / span 2', '2']]],
   ['4g', 'Equal 2 × 2', '1fr 1fr', '1fr 1fr', [['1', '1'], ['2', '1'], ['1', '2'], ['2', '2']]],
   ['grid', 'Grid', 'repeat(3, 1fr)', '1fr 1fr', [['1', '1'], ['2', '1'], ['3', '1'], ['1', '2'], ['2', '2'], ['3', '2']]],
 ];
 $('lays').innerHTML = LAYOUTS.map(([v, name, cols, rows, slots]) =>
-  `<button class="lay" data-v="${v}" aria-label="${name}"><span class="pic${v[1] === 'g' || v === 'grid' ? ' eq' : ''}" style="grid-template-columns:${cols};grid-template-rows:${rows}">${
+  `<button class="lay" data-v="${v}" aria-label="${name}"><span class="pic${v[1] === 'g' || v === 'grid' ? ' eq' : v[1] === 's' ? ' over' : ''}" style="grid-template-columns:${cols};grid-template-rows:${rows}">${
     slots.map(([c, r]) => `<span style="grid-column:${c};grid-row:${r}"></span>`).join('')}</span><em>${name}</em></button>`).join('');
 $('lays').addEventListener('click', e => { const b = e.target.closest('.lay'); if (b) setLayout(b.dataset.v); });
 
@@ -1269,6 +1398,8 @@ function syncSheet() {
   document.querySelector('.sw[data-k="adblock"]').disabled = !adblock.available;
   document.querySelectorAll('.tseg').forEach(t => t.querySelectorAll('button').forEach(b =>
     b.classList.toggle('sel', String(state[t.dataset.k]) === b.dataset.v)));
+  document.querySelector('.sw[data-k="dodge"]').disabled = !!dodgeError;
+  if (dodgeError) $('dodgeSub').textContent = "Needs Apple's command line tools: run xcode-select --install, then restart Clutch";
   $('adSub').textContent = !adblock.available ? "Couldn't load the filter lists (offline?). Restart to retry."
     : adblock.enabled && adblock.blocked ? adblock.blocked.toLocaleString() + ' ads and trackers blocked'
     : 'Ads and trackers; lists refresh weekly';
@@ -1540,6 +1671,7 @@ if (state.autoGames !== true) { state.layout = '1'; state.cells = []; }
 build();
 setInterval(refreshScores, 20000);
 setInterval(checkBreaks, BREAK_CHECK);
+setInterval(lookForPlayers, LOOK_EVERY);
 refreshScores();
 loadConfig().catch(() => {});
 

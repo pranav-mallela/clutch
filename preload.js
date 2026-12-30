@@ -8,6 +8,7 @@ window.mvEvents = {
 };
 window.mvGames = opts => ipcRenderer.invoke('mv-games', opts);
 window.mvBreaks = ids => ipcRenderer.invoke('mv-breaks', ids);
+window.mvLook = (webContentsId, kind, part) => ipcRenderer.invoke('mv-look', webContentsId, kind, part);
 window.mvFill = (webContentsId, on) => ipcRenderer.invoke('mv-fill', webContentsId, on);
 window.mvAdblock = {
   get: () => ipcRenderer.invoke('mv-adblock-get'),

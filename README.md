@@ -45,7 +45,8 @@ it fades out again when you stop (after 2 seconds, or what you set in Settings).
 
 **Control bar**
 - Play/pause, sound on/off and volume act on the game you're listening to (or the big window).
-- The three view buttons: one game, one big window plus small ones, or equal tiles.
+- The three view buttons: one game, one game filling the window with small ones floating
+  over it, or equal tiles.
 - The list button opens tonight's games; the sliders button opens Settings.
 
 **Picking games**
@@ -84,6 +85,12 @@ Press **⌘,** or click the sliders button. Changes apply right away.
 - **Alert when a game restarts:** when the game clock runs again (or free throws are shot) after a
   timeout, quarter break or halftime, the game glows, and you hear a horn if it's in the big window. It uses the same ESPN
   clock as the score on each game, so it can come a little before or after your stream.
+- **Hide small games over the action:** a small game fades out while a player or ref in the big game is behind
+  it, and comes back when they move on or you move the mouse. The Mac finds the players itself; nothing
+  is sent anywhere. People along the far sideline (coaches, a ref, the crowd) don't count. It needs Apple's command line tools (`xcode-select --install`).
+- **Where small games sit:** one goes in the top right corner. With two, the second takes a bottom
+  corner. Clutch reads the broadcast's clock to see where its score bug is, and keeps off it. Three
+  go down the right side, above the bottom corner.
 - **Video:** **Fill the window** crops the site around the video (turn it off if a site looks
   wrong); **Block ads** blocks ad and tracker requests (filter lists refresh weekly).
 - **Games:** open all of tonight's games at launch, include finished ones, or open them all now.

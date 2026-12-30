@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, webContents, screen } = require('electron')
 const path = require('path');
 const { fill, control } = require('./fill');
 const { gameBreaks } = require('./breaks');
+const players = require('./players');
 const adblock = require('./adblock');
 const remote = require('./remote');
 const { todaysGames, getSettings, writeConfig, getLeagueLogo } = require('./games');
@@ -92,6 +93,21 @@ ipcMain.handle('mv-games', async (e, opts) => {
 // Breaks in the games on screen, to tell you when one restarts
 ipcMain.handle('mv-breaks', (e, ids) =>
   gameBreaks((Array.isArray(ids) ? ids : []).filter(id => /^\d+$/.test(id)).slice(0, 36)));
+// People (kind 'P') or text ('T') in part of a cell's picture (its own page only, without the
+// windows over it). part: { x, y, width, height } in the cell's points. { found } as fractions
+// of that part, { found: null } if this look failed, or { error } if it can't work on this Mac.
+ipcMain.handle('mv-look', async (e, id, kind, part) => {
+  const wc = webContents.fromId(id);
+  if (!wc || wc.hostWebContents !== e.sender || !['P', 'T'].includes(kind)) return { found: null };
+  const rect = Object.fromEntries(['x', 'y', 'width', 'height'].map(k => [k, Math.round(+(part || {})[k]) || 0]));
+  if (rect.width < 50 || rect.height < 50) return { found: null };
+  const img = await wc.capturePage(rect).catch(() => null);
+  if (!img || img.isEmpty()) return { found: null };
+  const small = img.getSize().height > 900 ? img.resize({ height: 900 }) : img;
+  try { return { found: await players.find(kind, small.toJPEG(80), app.getPath('userData')) }; }
+  catch (err) { return { error: err.message }; }
+});
+app.on('will-quit', players.stop);
 // Settings panel: read and save config.json
 ipcMain.handle('mv-settings-get', () => {
   try { return getSettings(); } catch (e) { return { error: e.message }; }
